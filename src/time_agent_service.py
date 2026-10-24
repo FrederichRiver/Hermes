@@ -35,8 +35,12 @@ def main() -> int:
         event_bus = create_redis_event_bus(stream_name="time")
         event_bus.ping()
         from time_agent import TimeAgent
+        from time_agent.constants import DEFAULT_TIMEZONE
 
-        time_agent = TimeAgent(event_bus=event_bus)
+        time_agent = TimeAgent(
+            timezone_name=DEFAULT_TIMEZONE,
+            event_bus=event_bus,
+        )
         logger.info(f"TimeAgent started with status: {time_agent.status()}")
 
         time_agent.set_timer_interval(0, 60)

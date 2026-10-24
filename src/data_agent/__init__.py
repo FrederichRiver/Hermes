@@ -10,6 +10,7 @@ from .stock_tables import (
     StockIndexEntity,
     make_default_tables,
 )
+from .tasks import SSEStockCodeTask
 
 __all__ = [
     "DataAgent",
@@ -23,6 +24,7 @@ __all__ = [
     "StockIndex",
     "StockIndexEntity",
     "StockIndexRecord",
+    "SSEStockCodeTask",
     "SymbolInfo",
     "make_default_tables",
 ]

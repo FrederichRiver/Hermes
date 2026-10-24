@@ -7,6 +7,7 @@ import importlib
 import os
 import signal
 import threading
+from pathlib import Path
 from types import FrameType
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +28,9 @@ def create_redis_event_bus(
     *,
     default_url: str = _DEFAULT_REDIS_URL,
     stream_name: str = "event",
+    consumer_group: str | None = None,
+    registration_file: str | Path | None = None,
+    poll_interval: float = 60,
 ) -> RedisEventBus:
     """Create an authenticated Redis event bus.
 
@@ -34,6 +38,9 @@ def create_redis_event_bus(
         url: Optional Redis URL, which takes precedence over ``REDIS_URL``.
         default_url: Fallback URL used when ``REDIS_URL`` is not set.
         stream_name: Redis Stream assigned to the calling module.
+        consumer_group: Optional consumer group for Stream consumption.
+        registration_file: Optional JSON file mapping event types to handlers.
+        poll_interval: Interval in seconds for reloading the registration file.
 
     Returns:
         The configured ``RedisEventBus``. The Redis client is managed internally.
@@ -66,7 +73,13 @@ def create_redis_event_bus(
         socket_connect_timeout=5,
         socket_timeout=5,
     )
-    return RedisEventBus(redis_client, stream_name=stream_name)
+    return RedisEventBus(
+        redis_client,
+        stream_name=stream_name,
+        consumer_group=consumer_group,
+        registration_file=registration_file,
+        poll_interval=poll_interval,
+    )
 
 
 def main() -> int:

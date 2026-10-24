@@ -6,12 +6,14 @@ from typing import Any, Dict, Optional
 
 from event_engine.event_engine import Event
 
+from .constants import DEFAULT_TIMEZONE
+
 
 @dataclass
 class TimeEvent(Event):
     """Event specialized for clock and schedule driven notifications."""
 
-    timezone: str = "UTC"
+    timezone: str = DEFAULT_TIMEZONE
     occurs_at: Optional[datetime] = None
     recurring: bool = False
     cron: Optional[str] = None

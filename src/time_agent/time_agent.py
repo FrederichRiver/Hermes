@@ -11,6 +11,7 @@ from .time_core import TimeCore
 from .time_engine import TimeEngine
 from .time_event import TimeEvent
 from .time_timer import TimeAgentTimer
+from .constants import DEFAULT_TIMEZONE
 
 
 logger = get_logger(__name__)
@@ -20,7 +21,7 @@ class TimeAgent:
     """时间事件的创建、通知与事件总线发布协调器。
 
     对外 API：调用方可通过该类创建或发送时间事件、注册本地订阅者、
-    查询当前 UTC 时间及服务状态。
+    查询配置时区下的当前时间及服务状态。
     """
 
     TIMEPOINT_EVENT_TYPE: str = "time.cycle.timepoint"
@@ -29,7 +30,7 @@ class TimeAgent:
 
     def __init__(
         self,
-        timezone_name: str = "UTC",
+        timezone_name: str = DEFAULT_TIMEZONE,
         *,
         event_bus: EventBus | None = None,
     ) -> None:
@@ -38,7 +39,7 @@ class TimeAgent:
         对外 API：创建 TimeAgent 实例时调用。
 
         Args:
-            timezone_name: TimeCore 和 TimeEngine 使用的时区名称，默认为 UTC。
+            timezone_name: TimeCore 和 TimeEngine 使用的时区名称，默认为 Asia/Shanghai。
             event_bus: 用于发布事件的 EventBus；未提供时创建进程内存事件总线。
         """
         self.time_core = TimeCore(timezone_name)
@@ -101,7 +102,7 @@ class TimeAgent:
         occurs_at: Optional[datetime] = None,
         recurring: bool = False,
         cron: Optional[str] = None,
-        timezone: str = "UTC",
+        timezone: str | None = None,
     ) -> TimeEvent:
         """根据给定属性创建时间事件，但不保存或发送该事件。
 
@@ -111,27 +112,42 @@ class TimeAgent:
             event_type: 事件类型名称。
             payload: 事件业务数据；省略或传入空值时使用空字典。
             source: 事件来源标识，默认为 ``time_agent``。
-            occurs_at: 事件发生时间；未提供时使用当前 UTC 时间。
+            occurs_at: 事件发生时间；未提供时使用配置时区的当前时间。
             recurring: 标记该事件是否属于重复事件，默认为 False。
             cron: 可选的 cron 表达式，用于描述重复时间规则。
-            timezone: 事件时间规则使用的时区名称，默认为 UTC。
+            timezone: 事件时间规则使用的时区名称；默认使用 TimeAgent 配置时区。
 
         Returns:
             创建完成但尚未发送的 TimeEvent。
         """
+        current_time = occurs_at or self.now()
         event = TimeEvent(
             event_type=event_type,
             payload=payload or {},
             source=source,
-            timestamp=occurs_at or self.time_engine.now_utc(),
-            occurs_at=occurs_at or self.time_engine.now_utc(),
+            timestamp=current_time,
+            occurs_at=current_time,
             recurring=recurring,
             cron=cron,
-            timezone=timezone,
+            timezone=(
+                self.time_engine.timezone_name
+                if timezone is None
+                else timezone
+            ),
         )
         return event
 
-    def schedule(self, *, event_type: str, payload: Optional[Dict[str, Any]] = None, source: str = "time_agent", occurs_at: datetime, recurring: bool = False, cron: Optional[str] = None, timezone: str = "UTC") -> TimeEvent:
+    def schedule(
+        self,
+        *,
+        event_type: str,
+        payload: Optional[Dict[str, Any]] = None,
+        source: str = "time_agent",
+        occurs_at: datetime,
+        recurring: bool = False,
+        cron: Optional[str] = None,
+        timezone: str | None = None,
+    ) -> TimeEvent:
         """创建时间事件，并立即通过本地回调机制发送。
 
         对外 API：该方法会调用 create_event() 创建事件，再调用 emit() 保存并
@@ -145,7 +161,7 @@ class TimeAgent:
             occurs_at: 事件的发生时间。
             recurring: 标记该事件是否属于重复事件，默认为 False。
             cron: 可选的 cron 表达式，用于描述重复时间规则。
-            timezone: 事件时间规则使用的时区名称，默认为 UTC。
+            timezone: 事件时间规则使用的时区名称；默认使用 TimeAgent 配置时区。
 
         Returns:
             已保存并通知本地订阅者的 TimeEvent。
@@ -163,22 +179,22 @@ class TimeAgent:
         return event
 
     def now(self) -> datetime:
-        """获取 TimeEngine 提供的当前 UTC 时间。
+        """获取 TimeEngine 提供的当前配置时区时间。
 
-        对外 API：返回带时区信息的 UTC datetime，不受构造时的本地时区设置影响。
+        对外 API：返回带时区信息的 datetime；默认时区为 Asia/Shanghai。
 
         Returns:
-            当前 UTC 时间。
+            当前配置时区时间。
         """
-        return self.time_engine.now_utc()
+        return self.time_engine.local_now()
 
     def publish_timepoint(self, expiration_seconds: int = 60) -> str | bytes:
-        """将当前 UTC 时间点事件写入配置的 EventBus Stream。
+        """将当前配置时区的时间点事件写入 EventBus Stream。
 
         对外 API：发布 ``time.cycle.timepoint`` 事件，事件数据的 ``timepoint``
-        字段为当前 UTC 时间的 ISO 8601 字符串，并在 ``expiration_seconds``
-        秒后过期。使用 EventBus 的 Stream 发布接口；不会触发本地 subscribe()
-        回调。
+        字段为当前配置时区时间的 ISO 8601 字符串，并在
+        ``expiration_seconds`` 秒后过期。使用 EventBus 的 Stream 发布接口；
+        不会触发本地 subscribe() 回调。
 
         Args:
             expiration_seconds: 事件有效时长，单位为秒，必须是非负整数，默认为 60。
@@ -262,7 +278,7 @@ class TimeAgent:
         return self.timers[timer_index]
 
     def _publish_timer_event(self) -> None:
-        """创建当前 UTC 分钟对应的时间事件并写入 EventBus Stream。"""
+        """创建当前配置时区分钟对应的时间事件并写入 EventBus Stream。"""
         current_time = self.now()
         event_type = (
             f"time.timepoint.{current_time:%H}h{current_time:%M}m"
@@ -282,11 +298,11 @@ class TimeAgent:
     def status(self) -> Dict[str, Any]:
         """返回 TimeAgent 当前的基本运行状态。
 
-        对外 API：用于监控或诊断当前时区、UTC 时间、本地事件数量和订阅者数量。
+        对外 API：用于监控或诊断当前时区时间、本地事件数量和订阅者数量。
 
         Returns:
             包含 ``timezone``、``now``、``event_count`` 和 ``subscriber_count``
-            字段的状态字典；其中 ``now`` 为 ISO 8601 UTC 时间字符串，
+            字段的状态字典；其中 ``now`` 为配置时区的 ISO 8601 时间字符串，
             ``running_timer_count`` 为正在运行的计时器数量。
         """
         return {

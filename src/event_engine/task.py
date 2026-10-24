@@ -95,11 +95,14 @@ class TaskMeta(ABC):
             self._progress = progress
 
     @abstractmethod
-    def run(self, event: Event) -> None:
+    def run(self, event: Event) -> Any:
         """处理触发任务的事件。
 
         Args:
             event: 与本任务触发类型匹配的事件。
+
+        Returns:
+            由具体任务定义的执行结果。
         """
         raise NotImplementedError
 
