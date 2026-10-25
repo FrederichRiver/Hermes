@@ -10,10 +10,8 @@ from basic_utils.logging import get_logger
 logger = get_logger(__name__)
 
 
-def resolve_stock_connection(
-    server_name: typing.Optional[str] = None,
-) -> dict[str, str]:
-    """Resolve stock-database settings from the server identity and environment."""
+def resolve_stock_database(server_name: typing.Optional[str] = None) -> str:
+    """Resolve the allowed stock database from the server identity."""
     server_name = server_name if server_name is not None else os.getenv("SERVER_NAME")
     if server_name == "TEST_SERVER":
         database = "test"
@@ -25,10 +23,17 @@ def resolve_stock_connection(
             "to the stock database."
         )
 
+    return database
+
+
+def resolve_stock_connection(
+    server_name: typing.Optional[str] = None,
+) -> dict[str, str]:
+    """Resolve stock-database settings from the server identity and environment."""
     return {
         "user": os.getenv("MYSQL_USERNAME", "stock"),
         "password": os.getenv("MYSQL_PASSWORD", ""),
-        "database": database,
+        "database": resolve_stock_database(server_name),
     }
 
 

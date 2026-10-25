@@ -45,11 +45,11 @@ def main() -> int:
 
         time_agent.set_timer_interval(0, 60)
         time_agent.start_timer(0)
-        logger.info("Started TimeAgent timer 1 with a 60-second interval.")
+        logger.info("Started TimeAgent timer 1 with 1min interval.")
 
-        time_agent.set_timer_interval(1, 300)
-        time_agent.start_timer(1)
-        logger.info("Started TimeAgent timer 2 with a 300-second interval.")
+        # time_agent.set_timer_interval(1, 300)
+        # time_agent.start_timer(1)
+        # logger.info("Started TimeAgent timer 2 with a 300-second interval.")
 
         shutdown_requested.wait()
         logger.info("TimeAgent shutdown requested.")

@@ -6,6 +6,8 @@
 
 当前仓库中的 `TimeAgent` 实际接口与 `docs/TimeAgent/CDD-TimeAgent.md` 描述的完整计时运行器不同。TimeAgent 默认使用 IANA 时区 `Asia/Shanghai`（北京时间），也允许构造时指定其他有效时区。TimeAgent 持有 10 个独立线程计时器，每个计时器均可单独启动、停止并设置以秒为单位的运行间隔。服务启动 TimeAgent 后依次启动第一个计时器（间隔 60 秒）和第二个计时器（间隔 300 秒）；其余计时器保持停止，供后续配置。每个计时器首次等待完整间隔后，按周期发布 `time.timepoint.HHhMMm` 事件，例如 `time.timepoint.02h13m`；小时和分钟按配置时区的 24 小时制、两位数格式生成。默认情况下，事件载荷和状态中的时间字符串为北京时间 ISO 8601 格式（带 `+08:00` 偏移）；事件信封自身仍使用 Unix 毫秒时间戳表示绝对时间。回调完成后再等待完整间隔，故回调执行耗时会累加到相邻事件的实际间隔。事件在产生后 60 秒过期，并经 TimeAgent 的 `bus` 写入 `time` Redis Stream。收到停止信号后，服务停止所有计时器，再关闭 EventBus。
 
+职责边界：TimeAgent 只负责时间相关查询、计时以及时间事件的创建和发布；它不注册或执行业务 Task，也不处理由其他事件触发的业务工作。业务事件链和事件驱动任务由 EventEngine、DataAgent 等组件负责。
+
 ## 需求
 
 1. Python 包源码直接位于仓库 `src/time_agent/`，部署后位于 `/opt/application/src/time_agent/`。

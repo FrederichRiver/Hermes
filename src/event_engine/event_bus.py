@@ -233,7 +233,11 @@ class InMemoryEventBus:
     def publish(self, event: Event) -> None:
         """不推荐：同步执行本地通知处理器，仅为旧代码兼容保留。"""
         self.published_events.append(event)
-        for handler in self._handlers[event.event_type]:
+        handlers = [
+            *self._handlers[event.event_type],
+            *self._handlers["*"],
+        ]
+        for handler in handlers:
             handler(event)
 
     def enqueue(self, queue_name: str, event: Event) -> None:
@@ -303,7 +307,8 @@ class InMemoryEventBus:
         handler: Callable[[Event], None],
     ) -> None:
         """不推荐：注册旧式本地通知处理器，仅为兼容保留。"""
-        Event.validate_event_type(event_type)
+        if event_type != "*":
+            Event.validate_event_type(event_type)
         self._handlers[event_type].append(handler)
 
 
@@ -330,7 +335,8 @@ class RedisEventBus:
             redis_client: Configured Redis client owned by this bus.
             stream_name: Redis Stream used by this module's event bus.
             consumer_group: Module-specific consumer group. Required by ``start()``.
-            registration_file: UTF-8 JSON mapping event types to handler keys.
+            registration_file: UTF-8 JSON mapping event types to handler keys;
+                ``"*"`` optionally routes every event to a shared handler.
             poll_interval: Registration-file polling interval in seconds.
 
         Raises:
@@ -587,7 +593,7 @@ class RedisEventBus:
                     )
 
     def _reload_registry(self) -> None:
-        """Replace the in-memory event map after successfully validating JSON."""
+        """Replace event routes after validating exact and optional wildcard keys."""
         if self._registration_file is None:
             return
         try:
@@ -599,7 +605,8 @@ class RedisEventBus:
 
             registry: dict[str, str] = {}
             for event_type, handler_key in registration_data.items():
-                Event.validate_event_type(event_type)
+                if event_type != "*":
+                    Event.validate_event_type(event_type)
                 if not isinstance(handler_key, str) or not handler_key.strip():
                     raise ValueError(
                         f"Handler key for event {event_type!r} must be a "
@@ -701,31 +708,41 @@ class RedisEventBus:
             return True
 
         with self._registry_lock:
-            handler_key = self._registry.get(event.event_type)
-            handler = (
-                self._declared_handlers.get(handler_key)
-                if handler_key is not None
-                else None
+            handler_keys = list(
+                dict.fromkeys(
+                    key
+                    for key in (
+                        self._registry.get(event.event_type),
+                        self._registry.get("*"),
+                    )
+                    if key is not None
+                )
             )
+            handlers = [
+                (handler_key, self._declared_handlers.get(handler_key))
+                for handler_key in handler_keys
+            ]
 
-        if handler_key is None:
-            return True
-        if handler is None:
-            logger.error(
-                f"No declared handler for key {handler_key!r} registered for "
-                f"event_type={event.event_type!r}."
-            )
+        if not handlers:
             return True
 
-        try:
-            handler(event)
-        except Exception:
-            logger.exception(
-                f"Event handler {handler_key!r} failed for "
-                f"event_type={event.event_type!r}; entry remains pending."
-            )
-            return False
-        return True
+        may_acknowledge = True
+        for handler_key, handler in handlers:
+            if handler is None:
+                logger.error(
+                    f"No declared handler for key {handler_key!r} registered for "
+                    f"event_type={event.event_type!r}."
+                )
+                continue
+            try:
+                handler(event)
+            except Exception:
+                logger.exception(
+                    f"Event handler {handler_key!r} failed for "
+                    f"event_type={event.event_type!r}; entry remains pending."
+                )
+                may_acknowledge = False
+        return may_acknowledge
 
     def _write_dead_letter(
         self,

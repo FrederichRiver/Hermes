@@ -1,18 +1,26 @@
-"""Typed row models for the data engine."""
+"""SQLAlchemy ORM models for DataAgent storage."""
 
 from dataclasses import dataclass
 from datetime import date
 
+from sqlalchemy import Date, String
+from sqlalchemy.orm import DeclarativeBase, Mapped, MappedAsDataclass, mapped_column
 
-@dataclass(slots=True)
-class StockIndexRecord:
-    """One normalized security listing stored in ``stock_index``."""
 
-    stock_code: str
-    short_name: str
-    stock_name: str
-    publish_date: date | None = None
-    update_date: date | None = None
+class Base(MappedAsDataclass, DeclarativeBase):
+    """Declarative base shared by all DataAgent tables."""
+
+
+class TableStockList(Base):
+    """One normalized security listing stored in ``stock_list``."""
+
+    __tablename__ = "stock_list"
+
+    stock_code: Mapped[str] = mapped_column(String(10), primary_key=True)
+    short_name: Mapped[str] = mapped_column(String(10))
+    stock_name: Mapped[str] = mapped_column(String(20))
+    publish_date: Mapped[date | None] = mapped_column(Date, default=None)
+    update_date: Mapped[date | None] = mapped_column(Date, default=None)
 
 
 @dataclass(slots=True)

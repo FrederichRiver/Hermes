@@ -1,4 +1,0 @@
-{
-  "data.get.finish": "persist_sse_stock_results",
-  "data.task.finished": "persist_task_finished"
-}

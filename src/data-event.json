@@ -1,0 +1,6 @@
+[
+  {
+    "trigger": "time.timepoint.12h00m",
+    "task": "TaskSSEStockCode"
+  }
+]

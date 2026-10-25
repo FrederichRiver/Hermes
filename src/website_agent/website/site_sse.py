@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 
 from website_agent.http_utils.client import HttpClient
 from website_agent.http_utils.user_agent import SSE_USER_AGENT
-from website_agent.website.agent import BaseSite
+from website_agent.website.agent import BaseSite, FetchTask
 from basic_utils.logging import get_logger
 
 
@@ -90,12 +90,60 @@ class SiteSSE(BaseSite):
     def __init__(
         self,
         config: Any | None = None,
+        http_clients: list[HttpClient] | None = None,
         **client_options: Any,
     ) -> None:
-        self._site_http_clients: list[HttpClient] = [
-            SSEStockCode(**client_options)
-        ]
+        if http_clients is not None and client_options:
+            raise ValueError(
+                "Provide http_clients or HttpClient options, not both."
+            )
+        self._site_http_clients: list[HttpClient] = (
+            http_clients
+            if http_clients is not None
+            else [SSEStockCode(**client_options)]
+        )
         super().__init__(config, self._site_http_clients)
+
+    def supports(self, task_type: str) -> bool:
+        """Return whether this site supports the requested task type."""
+        return task_type in self.url
+
+    def request_url(self, task: FetchTask) -> str:
+        """Return the endpoint used by a supported fetch task.
+
+        Args:
+            task: Website fetch request containing a task type and parameters.
+
+        Raises:
+            ValueError: The task type is unsupported or its URL is invalid.
+        """
+        if not self.supports(task.task_type):
+            raise ValueError(f"Unsupported SSE task type: {task.task_type!r}")
+        url = task.params.get("url", self.url[task.task_type])
+        if not isinstance(url, str) or not url:
+            raise ValueError("SSE task requires a valid URL.")
+        return url
+
+    def fetch(self, task: FetchTask) -> list[dict[str, Any]]:
+        """Fetch and normalize records for a supported website task.
+
+        Args:
+            task: Website fetch request containing a task type and parameters.
+
+        Raises:
+            ValueError: The task type is unsupported or its parameters are invalid.
+        """
+        if task.task_type == "symbol_list":
+            return self.fetch_symbol_list(task)
+        if task.task_type == "stock_list":
+            return self.fetch_stock_list(task)
+        if task.task_type == "index_list":
+            return self.fetch_index_list_task(task)
+        if task.task_type == "fund_list":
+            return self.fetch_fund_list_task(task)
+        if task.task_type == "sh_index":
+            return self.fetch_sh_index()
+        raise ValueError(f"Unsupported SSE task type: {task.task_type!r}")
 
     @classmethod
     def _parse_share_list(cls, text: str) -> list[dict[str, Any]]:

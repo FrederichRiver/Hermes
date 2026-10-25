@@ -3,6 +3,7 @@ services:
     build: 
       context: .
       network: host
+    init: true
     image: ubuntu_image
     restart: no
     container_name: ubuntu_server_1

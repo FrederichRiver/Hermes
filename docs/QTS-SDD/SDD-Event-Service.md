@@ -2,7 +2,7 @@
 
 ## 概述
 
-本文定义 `src/event_service.py` 作为事件引擎的常驻服务入口，供 Linux `systemd` 管理。服务复用 `event_engine` 中的 `EventEngine` 与 `RedisEventBus`，不改变事件引擎的模块职责、事件格式或业务处理逻辑。
+本文定义 `src/event_service.py` 作为事件引擎的常驻服务入口，供 Linux `systemd` 管理。服务复用 `event_engine` 中的 `EventEngine` 与 `RedisEventBus`；EventBus 协议及其传输实现位于 `event_engine.event_bus`，由 EventEngine 和各 Agent 统一使用，不在业务 Agent 或 Task 内重复定义。
 
 服务以 systemd 前台进程模式运行：启动时连接 Redis、启动事件引擎并写入启动事件；运行期间等待停止信号；收到 `SIGTERM` 或 `SIGINT` 后停止引擎并关闭 Redis 连接。
 
@@ -69,7 +69,7 @@ StandardError=journal
 
 `RedisEventBus` 创建时通过 `stream_name` 指定 Stream 名称。各模块使用各自的 Stream：EventEngine 使用 `event`，DataAgent 使用 `data`，TimeAgent 使用 `time`，WebsiteAgent 使用 `REDIS_STREAM_NAME` 配置的名称（默认 `market:listings:sse`）。未显式传入名称时保留 `ChannelA` 作为兼容默认值。事件发布和消费均绑定到该实例的 Stream；低层 `xadd(stream_name, fields)` 仍可显式指定目标 Stream。
 
-每个事件在创建时默认设置 60 秒过期时间，也可通过 `expires_in_seconds` 按事件配置非负整数秒数（0 表示立即过期）。信封中的 `expires_at` 是 UTC Unix 毫秒时间戳。RedisEventBus 将待过期条目登记到该 Stream 对应的有序索引，并将 Stream 名称记入全局索引；后台清理器每秒检查一次，据此删除已到期条目，并清除相关消费者组的待确认记录。创建 Stream 条目、登记有序索引和全局索引必须作为一个原子操作完成；实际删除时间为过期时刻加上最多一个轮询间隔及本轮清理耗时。过期是 Stream 级别的全局行为：到期后所有消费者组均不再获得该事件。没有 `expires_at` 的历史信封仍可读取，且不受自动清理。
+每个事件在创建时默认设置 60 秒过期时间，也可通过 `expires_in_seconds` 按事件配置非负整数秒数（0 表示立即过期）。EventEngine 的 `event_expiration_seconds` 配置会统一应用于它创建的分发事件和 Task 结果事件；DataAgent 将此值设为 3600 秒，其他 EventEngine 实例默认使用 60 秒。信封中的 `expires_at` 是 UTC Unix 毫秒时间戳。RedisEventBus 将待过期条目登记到该 Stream 对应的有序索引，并将 Stream 名称记入全局索引；后台清理器每秒检查一次，据此删除已到期条目，并清除相关消费者组的待确认记录。创建 Stream 条目、登记有序索引和全局索引必须作为一个原子操作完成；实际删除时间为过期时刻加上最多一个轮询间隔及本轮清理耗时。过期是 Stream 级别的全局行为：到期后所有消费者组均不再获得该事件。没有 `expires_at` 的历史信封仍可读取，且不受自动清理。
 
 事件总线关闭时停止过期清理器。清理器清理失败时记录错误并重试，不得静默丢弃事件或过期索引。
 

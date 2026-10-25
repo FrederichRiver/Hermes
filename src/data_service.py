@@ -24,7 +24,6 @@ def main() -> int:
 
     shutdown_requested = threading.Event()
     redis_event_bus: Any | None = None
-    time_event_bus: Any | None = None
     mysql_db: Any | None = None
     data_agent: Any | None = None
     previous_handlers: dict[signal.Signals, Any] = {}
@@ -41,19 +40,12 @@ def main() -> int:
         from data_agent.mysql_meta import MySQLDB
 
         data_registry = Path(__file__).parent / "data_agent" / "data-events.json"
-        time_registry = Path(__file__).parent / "data_agent" / "time-events.json"
         redis_event_bus = create_redis_event_bus(
             stream_name="data",
             consumer_group="data-agent",
             registration_file=data_registry,
         )
         redis_event_bus.ping()
-        time_event_bus = create_redis_event_bus(
-            stream_name="time",
-            consumer_group="data-agent-time",
-            registration_file=time_registry,
-        )
-        time_event_bus.ping()
 
         mysql_db = MySQLDB(
             host=os.environ["MYSQL_HOST"],
@@ -68,12 +60,11 @@ def main() -> int:
         data_agent = DataAgent(
             event_bus=redis_event_bus,
             mysql_dbs={_STOCK_DATABASE: mysql_db},
-            time_event_bus=time_event_bus,
         )
         data_agent.start()
         logger.info(
-            "DataAgent started Stream consumers for data.get.finish, "
-            f"data.task.finished, and {DataAgent.STOCK_LIST_TRIGGER_EVENT}."
+            "DataAgent started its Redis Stream consumer and 10-minute "
+            "task-registry reload worker."
         )
         shutdown_requested.wait()
         logger.info("DataAgent shutdown requested.")
@@ -92,12 +83,6 @@ def main() -> int:
                 mysql_db.close()
             except Exception:
                 logger.exception("Failed to close the MySQL connection.")
-                exit_code = 1
-        if time_event_bus is not None:
-            try:
-                time_event_bus.close()
-            except Exception:
-                logger.exception("Failed to close the TimeAgent event bus.")
                 exit_code = 1
         if redis_event_bus is not None:
             try:

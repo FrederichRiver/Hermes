@@ -4,20 +4,47 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from typing import Any, Dict, Iterable, Optional
 
-from .event import EventType
-
-from .event import Event
+from .event import Event, EventType
 from .event_bus import EventBus, InMemoryEventBus
 from .event_meta import EventMeta
+from .task import TaskMeta
 
 
 class EventEngine:
-    """Lightweight event bus that supports registration, dispatch, and metadata."""
+    """Lightweight event dispatcher that also executes event-driven tasks."""
 
-    def __init__(self, bus: Optional[EventBus] = None) -> None:
+    def __init__(
+        self,
+        bus: Optional[EventBus] = None,
+        *,
+        event_expiration_seconds: int = Event.DEFAULT_EXPIRATION_SECONDS,
+    ) -> None:
+        if (
+            isinstance(event_expiration_seconds, bool)
+            or not isinstance(event_expiration_seconds, int)
+            or event_expiration_seconds < 0
+        ):
+            raise ValueError(
+                "event_expiration_seconds must be a non-negative integer."
+            )
         self.bus = bus or InMemoryEventBus(stream_name="event")
+        self.event_expiration_seconds = event_expiration_seconds
         self.handlers: Dict[str, list[Callable[[Event], None]]] = defaultdict(list)
+        self._tasks: list[TaskMeta] = []
         self.running = False
+
+    def register_task(self, task: TaskMeta) -> None:
+        """Register a task to be called when one of its triggers is emitted."""
+        if not isinstance(task, TaskMeta):
+            raise TypeError("task must be a TaskMeta instance.")
+        if task in self._tasks:
+            raise ValueError("task is already registered.")
+        self._tasks.append(task)
+
+    def unregister_task(self, task: TaskMeta) -> None:
+        """Unregister a previously registered task."""
+        if task in self._tasks:
+            self._tasks.remove(task)
 
     def register(self, event_type: str | EventType, handler: Callable[[Event], None]) -> None:
         name = event_type.name if isinstance(event_type, EventType) else str(event_type)
@@ -46,11 +73,34 @@ class EventEngine:
             source=source,
             event_data=event_data or {},
             trace_id=(metadata or {}).get("trace_id") if metadata else None,
+            expires_in_seconds=self.event_expiration_seconds,
         )
         # Determine handler key: EventType-like names are registered as strings
-        handler_key = event.event_type if isinstance(event.event_type, str) else event.event_type.name
+        handler_key = (
+            event.event_type
+            if isinstance(event.event_type, str)
+            else event.event_type.name
+        )
         for handler in list(self.handlers.get(handler_key, [])):
             handler(event)
+        for task in list(self._tasks):
+            if event.event_type not in task.trigger():
+                continue
+            task._begin_run()
+            try:
+                result_data = task.run(dict(event.event_data))
+                if not isinstance(result_data, dict):
+                    raise TypeError("Task.run() must return a dictionary.")
+            finally:
+                task._end_run()
+            result_event = Event.create(
+                event_type=task.event_type,
+                source=type(task).__name__,
+                event_data=result_data,
+                trace_id=event.trace_id,
+                expires_in_seconds=self.event_expiration_seconds,
+            )
+            self.bus.publish_stream(result_event)
         return event
 
     def publish(

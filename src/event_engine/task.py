@@ -5,57 +5,76 @@ from __future__ import annotations
 import math
 import threading
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
 from typing import Any
 
 from .event import Event
-from .event_engine import EventEngine
 
 
 class TaskMeta(ABC):
-    """订阅事件并同步运行具体任务的抽象基类。
+    """声明任务触发器、结果事件类型及运行进度的抽象基类。
 
     Args:
-        event_engine: 用于注册触发器和分发任务结束事件的事件引擎。
-        triger: 非空且无重复的事件类型序列，采用完整事件类型精确匹配。
+        event_type: 符合事件格式的三段式成功结果事件类型。
+        trigger: 至少一个字符串类型的触发事件。
     """
 
-    FINISHED_EVENT_TYPE: str = "task.execution.finished"
-
-    def __init__(self, event_engine: EventEngine, triger: Sequence[str]) -> None:
-        """验证任务触发器并向事件引擎注册本实例。
+    def __init__(self, event_type: str, trigger: list[str]) -> None:
+        """初始化任务触发器和运行状态。
 
         Args:
-            event_engine: 用于注册触发器和分发任务结束事件的事件引擎。
-            triger: 非空且无重复的事件类型序列。
+            event_type: 任务成功结果事件的类型。
+            trigger: 至少一个字符串类型的触发事件。
 
         Raises:
-            TypeError: triger 不是事件类型序列或直接传入字符串时抛出。
-            ValueError: triger 为空或包含重复事件类型时抛出。
-            EventFormatError: triger 中含格式不合法的事件类型时抛出。
+            TypeError: event_type 不是字符串，trigger 不是列表或元素不是字符串。
+            ValueError: trigger 为空时抛出。
+            EventFormatError: 结果事件类型格式不合法时抛出。
         """
-        if isinstance(triger, str) or not isinstance(triger, Sequence):
-            raise TypeError("triger must be a sequence of event type strings.")
+        if not isinstance(event_type, str):
+            raise TypeError("event_type must be a string.")
+        Event.validate_event_type(event_type)
 
-        trigger_types = list(triger)
-        if not trigger_types:
-            raise ValueError("triger must contain at least one event type.")
-
-        for event_type in trigger_types:
-            Event.validate_event_type(event_type)
-        if len(set(trigger_types)) != len(trigger_types):
-            raise ValueError("triger event types must be unique.")
-
-        self.event_engine = event_engine
-        self.triger = trigger_types
-        self._registered_triggers = tuple(trigger_types)
+        self._state_lock = threading.Lock()
+        self.event_type = event_type
+        self._trigger: list[str] = []
         self._progress = 0.0
         self._is_running = False
-        self._is_closed = False
-        self._state_lock = threading.Lock()
+        if not isinstance(trigger, list):
+            raise TypeError("trigger must be a list of strings.")
+        if not trigger:
+            raise ValueError("trigger must contain at least one event type.")
+        if any(not isinstance(value, str) for value in trigger):
+            raise TypeError("each trigger must be a string.")
+        self._trigger = list(dict.fromkeys(trigger))
 
-        for event_type in self._registered_triggers:
-            self.event_engine.register(event_type, self._on_trigger)
+    def trigger(self) -> list[str]:
+        """返回任务触发类型列表的副本。"""
+        with self._state_lock:
+            return list(self._trigger)
+
+    def add_trigger(self, trigger: str) -> None:
+        """向任务中增加一个触发类型；已存在时保持不变。"""
+        if not isinstance(trigger, str):
+            raise TypeError("trigger must be a string.")
+        with self._state_lock:
+            if self._is_running:
+                raise RuntimeError(
+                    "trigger cannot be changed while the task is running."
+                )
+            if trigger not in self._trigger:
+                self._trigger.append(trigger)
+
+    def remove_trigger(self, trigger: str) -> None:
+        """删除匹配的触发类型；不存在时保持不变。"""
+        if not isinstance(trigger, str):
+            raise TypeError("trigger must be a string.")
+        with self._state_lock:
+            if self._is_running:
+                raise RuntimeError(
+                    "trigger cannot be changed while the task is running."
+                )
+            if trigger in self._trigger:
+                self._trigger.remove(trigger)
 
     @property
     def progress(self) -> float:
@@ -63,17 +82,9 @@ class TaskMeta(ABC):
         with self._state_lock:
             return self._progress
 
-    def update_progress(self, value: float) -> None:
-        """更新运行进度。
-
-        Args:
-            value: 进度值，必须是 0 至 100 之间的有限数值，且不得回退。
-
-        Raises:
-            TypeError: value 不是数值或为布尔值时抛出。
-            ValueError: value 超出范围、不是有限数值或小于当前进度时抛出。
-            RuntimeError: 任务当前未运行时抛出。
-        """
+    @progress.setter
+    def progress(self, value: float) -> None:
+        """设置进度，取值范围为 0 至 100。"""
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise TypeError("progress must be a number.")
 
@@ -86,96 +97,41 @@ class TaskMeta(ABC):
             raise ValueError("progress must be a finite number between 0 and 100.")
 
         with self._state_lock:
-            if not self._is_running:
-                raise RuntimeError(
-                    "progress can only be updated while the task is running."
-                )
-            if progress < self._progress:
-                raise ValueError("progress cannot decrease during a task run.")
             self._progress = progress
 
+    def reset_progress(self) -> None:
+        """将任务进度重置为 0。"""
+        with self._state_lock:
+            self._progress = 0.0
+
+    def status(self) -> bool:
+        """返回任务当前是否正在运行。"""
+        with self._state_lock:
+            return self._is_running
+
     @abstractmethod
-    def run(self, event: Event) -> Any:
-        """处理触发任务的事件。
+    def run(self, param: dict[str, Any]) -> dict[str, Any]:
+        """使用任务参数处理工作并返回结果数据。
 
         Args:
-            event: 与本任务触发类型匹配的事件。
+            param: 当前触发事件的业务数据，具体字段由任务定义。
 
         Returns:
-            由具体任务定义的执行结果。
+            用于构造 Task 结果事件的数据字典。
         """
         raise NotImplementedError
 
-    def close(self) -> None:
-        """取消本任务在事件引擎中的全部触发器注册。"""
+    def _begin_run(self) -> None:
+        """标记任务开始运行。"""
         with self._state_lock:
-            if self._is_closed:
-                return
-            self._is_closed = True
-
-        for event_type in self._registered_triggers:
-            self.event_engine.unregister(event_type, self._on_trigger)
-
-    def _on_trigger(self, event: Event) -> None:
-        """执行任务并在成功或失败后分发结束事件。
-
-        Args:
-            event: 触发本次任务运行的事件。
-
-        Raises:
-            RuntimeError: 本任务已有运行中的实例调用时抛出。
-            Exception: 子类的 run() 失败时，在发出结束事件后继续抛出。
-        """
-        with self._state_lock:
-            if self._is_closed:
-                return
             if self._is_running:
                 raise RuntimeError("this task instance is already running.")
             self._is_running = True
-            self._progress = 0.0
 
-        try:
-            self.run(event)
-        except Exception as run_error:
-            with self._state_lock:
-                self._is_running = False
-                progress = self._progress
-            try:
-                self._emit_finished(event, "failed", progress)
-            except Exception as finished_error:
-                raise run_error from finished_error
-            raise
-        else:
-            with self._state_lock:
-                self._progress = 100.0
-                self._is_running = False
-                progress = self._progress
-            self._emit_finished(event, "succeeded", progress)
-
-    def _emit_finished(self, event: Event, status: str, progress: float) -> None:
-        """通过 EventEngine 本地分发单次运行的结束事件。
-
-        Args:
-            event: 触发任务运行的原始事件。
-            status: 运行结束状态，取值为 succeeded 或 failed。
-            progress: 任务运行结束时的进度。
-        """
-        metadata: dict[str, Any] | None = None
-        if event.trace_id is not None:
-            metadata = {"trace_id": event.trace_id}
-
-        self.event_engine.emit(
-            self.FINISHED_EVENT_TYPE,
-            {
-                "task_name": type(self).__name__,
-                "status": status,
-                "progress": progress,
-                "trigger_event_id": event.event_id,
-                "trigger_event_type": event.event_type,
-            },
-            source="event_engine.task",
-            metadata=metadata,
-        )
+    def _end_run(self) -> None:
+        """标记任务运行结束。"""
+        with self._state_lock:
+            self._is_running = False
 
 
 __all__ = ["TaskMeta"]

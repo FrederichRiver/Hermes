@@ -9,8 +9,8 @@ from typing import Any, Dict, List, Type
 from basic_utils.logging import get_logger
 
 from .mysql_meta import MySQLMeta
-from .models import FundNav, StockDailyBar, StockIndexRecord, SymbolInfo
-from .mysql_table import StockDaily, StockIndex
+from .models import StockDailyBar, TableStockList
+from .mysql_table import TableStockDaily, TableStockList as TableStockListSchema
 
 logger = get_logger(__name__)
 
@@ -102,11 +102,11 @@ class MySQLTableWrapper:
         return self._meta.execute(sql, params)
 
 
-class StockIndexEntity(MySQLTableWrapper):
-    """Persist normalized exchange listing JSON in the ``stock_index`` table."""
+class TableStockListEntity(MySQLTableWrapper):
+    """Persist normalized exchange listing JSON in the ``stock_list`` table."""
 
     def __init__(self, meta: MySQLMeta) -> None:
-        super().__init__(StockIndex.Meta.db_table, StockIndexRecord, meta)
+        super().__init__(TableStockListSchema.Meta.db_table, TableStockList, meta)
 
     def upsert_sse_stocks(
         self,
@@ -164,7 +164,7 @@ class StockIndexEntity(MySQLTableWrapper):
     def normalize_sse_record(
         record: Mapping[str, object],
         update_date: date,
-    ) -> StockIndexRecord:
+    ) -> TableStockList:
         """Convert one exchange listing JSON object to the stock-index model."""
         if not isinstance(record, Mapping):
             raise ValueError("Each stock listing must be a JSON object.")
@@ -175,7 +175,7 @@ class StockIndexEntity(MySQLTableWrapper):
         if not isinstance(exchange, str) or exchange.strip().upper() not in supported_exchanges:
             raise ValueError(f"Invalid stock exchange: {exchange!r}")
         exchange_code = exchange.strip().upper()
-        if not isinstance(code, str) or not StockIndexEntity._is_valid_code(
+        if not isinstance(code, str) or not TableStockListEntity._is_valid_code(
             code,
             exchange_code,
         ):
@@ -199,11 +199,11 @@ class StockIndexEntity(MySQLTableWrapper):
             logger.warning(f"Truncating stock_name for {stock_code} to 20 characters.")
             stock_name = stock_name[:20]
 
-        return StockIndexRecord(
+        return TableStockList(
             stock_code=stock_code,
             short_name=short_name,
             stock_name=stock_name,
-            publish_date=StockIndexEntity._normalize_publish_date(
+            publish_date=TableStockListEntity._normalize_publish_date(
                 record.get("list_date")
             ),
             update_date=update_date,
@@ -230,11 +230,11 @@ class StockIndexEntity(MySQLTableWrapper):
             raise ValueError(f"Invalid SSE listing date: {value!r}") from exc
 
 
-class StockDailyBarEntity(MySQLTableWrapper):
+class TableStockDailyBarEntity(MySQLTableWrapper):
     """校验并事务性 upsert ``stock_daily`` 日线记录。"""
 
     def __init__(self, meta: MySQLMeta) -> None:
-        super().__init__(StockDaily.Meta.db_table, StockDailyBar, meta)
+        super().__init__(TableStockDaily.Meta.db_table, StockDailyBar, meta)
 
     def upsert_sina_bars(
         self,
@@ -370,8 +370,6 @@ class StockDailyBarEntity(MySQLTableWrapper):
 
 def make_default_tables(meta: MySQLMeta) -> dict[str, MySQLTableWrapper]:
     return {
-        "stock_daily": StockDailyBarEntity(meta),
-        "fund_nav": MySQLTableWrapper("fund_nav", FundNav, meta),
-        "symbol_info": MySQLTableWrapper("symbol_info", SymbolInfo, meta),
-        "stock_index": StockIndexEntity(meta),
+        "stock_daily": TableStockDailyBarEntity(meta),
+        "stock_list": TableStockListEntity(meta),
     }

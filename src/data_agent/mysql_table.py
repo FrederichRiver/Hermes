@@ -3,13 +3,13 @@
 from .mysql_meta import MySQLTable
 
 
-class StockIndex(MySQLTable):
-    """Declarative schema for the ``stock_index`` table."""
+class TableStockList(MySQLTable):
+    """Declarative schema for the ``stock_list`` table."""
 
     class Meta:
         """Schema defined in ``docs/QTS-SDD/Server.md``."""
 
-        db_table = "stock_index"
+        db_table = "stock_list"
         fields = {
             "stock_code": "VARCHAR(10) NOT NULL",
             "short_name": "VARCHAR(10) NOT NULL",
@@ -20,7 +20,7 @@ class StockIndex(MySQLTable):
         primary_key = ("stock_code",)
 
 
-class StockDaily(MySQLTable):
+class TableStockDaily(MySQLTable):
     """Declarative schema for normalized daily stock bars."""
 
     class Meta:
@@ -41,7 +41,7 @@ class StockDaily(MySQLTable):
         primary_key = ("symbol", "trade_date")
 
 
-class StockDataTemplate(MySQLTable):
+class TableStockDataTemplate(MySQLTable):
     """Declarative schema for the ``stock_data_template`` table."""
 
     class Meta:
