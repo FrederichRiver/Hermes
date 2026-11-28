@@ -1,6 +1,5 @@
-[
-  {
-    "trigger": "time.timepoint.12h00m",
-    "task": "TaskSSEStockCode"
-  }
-]
+{
+  "data.stocklist.finish": "persist_sse_stock_results",
+  "data.task.finished": "persist_task_finished",
+  "*": "run_registered_tasks"
+}

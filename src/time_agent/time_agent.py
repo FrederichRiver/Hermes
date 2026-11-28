@@ -4,14 +4,13 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
 from basic_utils.logging import get_logger
-from event_engine.event import Event
-from event_engine.event_bus import EventBus, InMemoryEventBus
+from event_engine.event import EventMeta
+from event_engine.event_bus import RedisEventBus
 
-from .time_core import TimeCore
+from .time_core import DEFAULT_TIMEZONE, TimeCore
 from .time_engine import TimeEngine
 from .time_event import TimeEvent
 from .time_timer import TimeAgentTimer
-from .constants import DEFAULT_TIMEZONE
 
 
 logger = get_logger(__name__)
@@ -32,7 +31,7 @@ class TimeAgent:
         self,
         timezone_name: str = DEFAULT_TIMEZONE,
         *,
-        event_bus: EventBus | None = None,
+        event_bus: RedisEventBus,
     ) -> None:
         """初始化时间代理及其时间引擎和事件总线。
 
@@ -40,15 +39,11 @@ class TimeAgent:
 
         Args:
             timezone_name: TimeCore 和 TimeEngine 使用的时区名称，默认为 Asia/Shanghai。
-            event_bus: 用于发布事件的 EventBus；未提供时创建进程内存事件总线。
+            event_bus: 用于发布事件的 RedisEventBus，必须显式提供。
         """
         self.time_core = TimeCore(timezone_name)
         self.time_engine = TimeEngine(timezone_name)
-        self.bus = (
-            event_bus
-            if event_bus is not None
-            else InMemoryEventBus(stream_name="time")
-        )
+        self.bus = event_bus
         self.subscribers: List[Callable[[TimeEvent], None]] = []
         self.events: List[TimeEvent] = []
         self.timers = [
@@ -137,47 +132,6 @@ class TimeAgent:
         )
         return event
 
-    def schedule(
-        self,
-        *,
-        event_type: str,
-        payload: Optional[Dict[str, Any]] = None,
-        source: str = "time_agent",
-        occurs_at: datetime,
-        recurring: bool = False,
-        cron: Optional[str] = None,
-        timezone: str | None = None,
-    ) -> TimeEvent:
-        """创建时间事件，并立即通过本地回调机制发送。
-
-        对外 API：该方法会调用 create_event() 创建事件，再调用 emit() 保存并
-        通知订阅者；它不会将事件发布到 EventBus Stream，也不会等待 occurs_at
-        到达后再触发。
-
-        Args:
-            event_type: 事件类型名称。
-            payload: 事件业务数据；未提供时使用空字典。
-            source: 事件来源标识，默认为 ``time_agent``。
-            occurs_at: 事件的发生时间。
-            recurring: 标记该事件是否属于重复事件，默认为 False。
-            cron: 可选的 cron 表达式，用于描述重复时间规则。
-            timezone: 事件时间规则使用的时区名称；默认使用 TimeAgent 配置时区。
-
-        Returns:
-            已保存并通知本地订阅者的 TimeEvent。
-        """
-        event = self.create_event(
-            event_type=event_type,
-            payload=payload,
-            source=source,
-            occurs_at=occurs_at,
-            recurring=recurring,
-            cron=cron,
-            timezone=timezone,
-        )
-        self.emit(event)
-        return event
-
     def now(self) -> datetime:
         """获取 TimeEngine 提供的当前配置时区时间。
 
@@ -202,7 +156,7 @@ class TimeAgent:
         Returns:
             EventBus 返回的 Stream 条目 ID。
         """
-        event = Event.create(
+        event = EventMeta.create(
             self.TIMEPOINT_EVENT_TYPE,
             source="time_agent",
             event_data={"timepoint": self.now().isoformat()},
@@ -283,7 +237,7 @@ class TimeAgent:
         event_type = (
             f"time.timepoint.{current_time:%H}h{current_time:%M}m"
         )
-        event = Event.create(
+        event = EventMeta.create(
             event_type,
             source="time_agent",
             event_data={"timepoint": current_time.isoformat()},

@@ -1,0 +1,4 @@
+{
+  "stock_db_name": "stock_data",
+  "mysql_dbs": ["stock_data"]
+}

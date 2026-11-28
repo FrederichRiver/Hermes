@@ -15,11 +15,22 @@ RUN apt-get update \
     python3 \
     python3-pip \
     python3-venv \
+    supervisor \
+    vim \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python3 -m venv "$VIRTUAL_ENV"
 
+
+COPY ./requirements.txt /opt/application/src/requirements.txt
+RUN "$VIRTUAL_ENV/bin/pip" install --no-cache-dir -r /opt/application/src/requirements.txt
+    
+COPY ./supervisor_config/* /etc/supervisor/conf.d/
+
+COPY ./entrypoint.sh /usr/local/bin/ubuntu-entrypoint.sh
+RUN chmod +x /usr/local/bin/ubuntu-entrypoint.sh
+
 WORKDIR /opt/application
 
-CMD ["tail", "-f", "/dev/null"]
+ENTRYPOINT ["/usr/local/bin/ubuntu-entrypoint.sh"]
 # CMD ["python3", "/opt/application/src/hermes", "start"]

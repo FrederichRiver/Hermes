@@ -7,8 +7,7 @@ import threading
 from abc import ABC, abstractmethod
 from typing import Any
 
-from .event import Event
-
+from .event import EventMeta
 
 class TaskMeta(ABC):
     """声明任务触发器、结果事件类型及运行进度的抽象基类。
@@ -32,7 +31,7 @@ class TaskMeta(ABC):
         """
         if not isinstance(event_type, str):
             raise TypeError("event_type must be a string.")
-        Event.validate_event_type(event_type)
+        EventMeta.validate_event_type(event_type)
 
         self._state_lock = threading.Lock()
         self.event_type = event_type

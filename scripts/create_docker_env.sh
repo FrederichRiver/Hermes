@@ -19,7 +19,7 @@ if ! command -v openssl >/dev/null 2>&1; then
     exit 1
 fi
 
-redis_username="${REDIS_USERNAME:-hermes}"
+redis_username="${REDIS_USERNAME:-fred}"
 if [[ ! "$redis_username" =~ ^[A-Za-z0-9_-]+$ ]]; then
     echo "REDIS_USERNAME may contain only letters, digits, underscores, and hyphens." >&2
     exit 1
@@ -59,7 +59,7 @@ webui_temp_file="$temp_dir/webui.env"
 write_env_var "$ubuntu_temp_file" REDIS_URL "$redis_url"
 write_env_var "$ubuntu_temp_file" REDIS_USERNAME "$redis_username"
 write_env_var "$ubuntu_temp_file" REDIS_PASSWORD "$redis_password"
-write_env_var "$ubuntu_temp_file" SERVER_NAME "${SERVER_NAME:-Ubuntu_docker}"
+write_env_var "$ubuntu_temp_file" SERVER_NAME "${SERVER_NAME:-Ubuntu_server_1}"
 write_env_var "$ubuntu_temp_file" MYSQL_HOST "${MYSQL_HOST:-172.18.0.2}"
 write_env_var "$ubuntu_temp_file" MYSQL_PORT "${MYSQL_PORT:-3306}"
 write_env_var "$ubuntu_temp_file" MYSQL_USERNAME "${MYSQL_USERNAME:-stock}"

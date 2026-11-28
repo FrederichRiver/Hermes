@@ -28,6 +28,7 @@ def create_redis_event_bus(
     *,
     default_url: str = _DEFAULT_REDIS_URL,
     stream_name: str = "event",
+    consumer_stream_name: str | None = None,
     consumer_group: str | None = None,
     registration_file: str | Path | None = None,
     poll_interval: float = 60,
@@ -37,7 +38,8 @@ def create_redis_event_bus(
     Args:
         url: Optional Redis URL, which takes precedence over ``REDIS_URL``.
         default_url: Fallback URL used when ``REDIS_URL`` is not set.
-        stream_name: Redis Stream assigned to the calling module.
+        stream_name: Redis Stream used when publishing events.
+        consumer_stream_name: Optional Redis Stream consumed by this module.
         consumer_group: Optional consumer group for Stream consumption.
         registration_file: Optional JSON file mapping event types to handlers.
         poll_interval: Interval in seconds for reloading the registration file.
@@ -76,6 +78,7 @@ def create_redis_event_bus(
     return RedisEventBus(
         redis_client,
         stream_name=stream_name,
+        consumer_stream_name=consumer_stream_name,
         consumer_group=consumer_group,
         registration_file=registration_file,
         poll_interval=poll_interval,

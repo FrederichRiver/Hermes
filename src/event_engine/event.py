@@ -45,13 +45,11 @@ class EventType(Enum):
         return self.value
 
 
-from .event_meta import EventMeta
-
 _TYPE_PATTERN = re.compile(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$")
 
 
 @dataclass(slots=True)
-class Event:
+class EventMeta:
     """Unified event envelope for the Hermes event system.
 
     New events expire 60 seconds after creation by default. The expiration
@@ -69,17 +67,14 @@ class Event:
     timestamp: int
     event_data: dict[str, Any]
     trace_id: str | None = None
-    event_meta: EventMeta = field(default_factory=EventMeta, repr=False)
     expires_at: int | None = field(
-        default_factory=lambda: Event._now_ms()
-        + Event.DEFAULT_EXPIRATION_SECONDS * 1000
+        default_factory=lambda: EventMeta._now_ms()
+        + EventMeta.DEFAULT_EXPIRATION_SECONDS * 1000
     )
 
     DEFAULT_EXPIRATION_SECONDS: ClassVar[int] = 60
 
     def __post_init__(self) -> None:
-        # Backwards-compat shim: allow callers that passed legacy names via kwargs
-        # (e.g., id -> event_id). Already handled by factory methods below.
         self._validate()
 
     def _validate(self) -> None:
@@ -157,7 +152,7 @@ class Event:
         *,
         trace_id: str | None = None,
         expires_in_seconds: int = DEFAULT_EXPIRATION_SECONDS,
-    ) -> "Event":
+    ) -> "EventMeta":
         """Create a new event and set its expiration relative to creation time.
 
         Args:
@@ -168,7 +163,7 @@ class Event:
             expires_in_seconds: Time-to-live in seconds; defaults to 60.
 
         Returns:
-            A new Event with a generated UUID, creation timestamp, and expiry.
+            A new EventMeta with a generated UUID, creation timestamp, and expiry.
 
         Raises:
             ValueError: If the expiration duration is not a non-negative integer.
@@ -195,8 +190,8 @@ class Event:
         )
 
     @classmethod
-    def from_json(cls, payload: str | bytes) -> "Event":
-        """Deserialize an Event instance from its JSON transport representation."""
+    def from_json(cls, payload: str | bytes) -> "EventMeta":
+        """Deserialize an EventMeta instance from its JSON transport representation."""
         if isinstance(payload, bytes):
             payload = payload.decode("utf-8")
         if not isinstance(payload, str):
@@ -210,7 +205,7 @@ class Event:
         return cls.from_envelope(value)
 
     @classmethod
-    def from_envelope(cls, fields: dict[str, Any]) -> "Event":
+    def from_envelope(cls, fields: dict[str, Any]) -> "EventMeta":
         """Deserialize a transport envelope, including its optional expiration.
 
         Legacy envelopes without ``expires_at`` remain valid and do not expire
@@ -220,7 +215,7 @@ class Event:
             fields: Canonical or legacy event-envelope fields.
 
         Returns:
-            The corresponding Event instance.
+            The corresponding EventMeta instance.
 
         Raises:
             EventFormatError: If a required field or its value is invalid.
@@ -360,7 +355,7 @@ class Event:
         return self.event_type.rsplit(".", 1)[-1]
 
     def __repr__(self) -> str:
-        return f"Event(event_type={self.event_type!r}, event_id={self.event_id[:8]}, timestamp={self.timestamp})"
+        return f"EventMeta(event_type={self.event_type!r}, event_id={self.event_id[:8]}, timestamp={self.timestamp})"
 
 
-__all__ = ["Event", "EventMeta", "EventFormatError"]
+__all__ = ["EventMeta", "EventFormatError"]

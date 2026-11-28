@@ -4,15 +4,19 @@ import json
 import math
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping
-from datetime import date, datetime, timezone
+from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING
 
 from basic_utils.logging import get_logger
 
-from .event import Event
+from .event import EventMeta
 from .event_format_error import EventFormatError
+
+if TYPE_CHECKING:
+    from redis import Redis
+    from redis.client import PubSub
 
 
 logger = get_logger(__name__)
@@ -67,251 +71,6 @@ StreamEntries = list[
 ]
 
 
-class EventBus(Protocol):
-    """Transport contract used by producers and consumers of Hermes events."""
-
-    @property
-    def stream_name(self) -> str:
-        """Return the Redis Stream used by this module's event bus."""
-
-    def publish(self, event: Event) -> None:
-        """不推荐：通过旧式通知通道发布事件，仅为兼容保留。"""
-
-    def publish_stream(self, event: Event) -> str | bytes:
-        """Append an event to this event bus's configured Redis Stream."""
-
-    def xadd(
-        self,
-        stream_name: str,
-        fields: StreamFields,
-    ) -> str | bytes:
-        """Append fields to a named stream and return the generated entry ID."""
-
-    def enqueue(self, queue_name: str, event: Event) -> None:
-        """不推荐：通过旧式 Redis List 队列追加任务，仅为兼容保留。"""
-
-    def subscribe(
-        self,
-        event_type: str,
-        handler: Callable[[Event], None],
-    ) -> None:
-        """不推荐：通过旧式 Pub/Sub 注册处理器，仅为兼容保留。"""
-
-
-class EventRecordStore(Protocol):
-    """
-    Idempotency and fallback-query storage for generated market events.
-    """
-
-    def record_once(
-        self,
-        market: str,
-        trading_date: date,
-        event: Event,
-    ) -> bool:
-        """Store an event once and return whether this invocation recorded it."""
-
-    def events_for(
-        self,
-        market: str,
-        trading_date: date,
-    ) -> list[Event]:
-        """Return all generated events for a market on a calendar date."""
-
-
-class RedisClient(Protocol):
-    """The minimal Redis API needed by Hermes event infrastructure."""
-
-    def ping(self) -> bool:
-        """Check Redis connectivity."""
-
-    def publish(self, channel: str, message: str) -> int:
-        """不推荐：向旧式 Redis Pub/Sub 通道发布文本，仅为兼容保留。"""
-
-    def lpush(self, key: str, value: str) -> int:
-        """不推荐：向旧式 Redis List 队列写入消息，仅为兼容保留。"""
-
-    def xadd(
-        self,
-        name: str,
-        fields: StreamFields,
-    ) -> str | bytes:
-        """Append fields to a Redis Stream and return the generated entry ID."""
-
-    def xgroup_create(
-        self,
-        name: str,
-        groupname: str,
-        *,
-        id: str,
-        mkstream: bool,
-    ) -> str | bytes:
-        """Create a consumer group for a Redis Stream."""
-
-    def xreadgroup(
-        self,
-        groupname: str,
-        consumername: str,
-        streams: Mapping[str, str],
-        *,
-        count: int | None = None,
-        block: int | None = None,
-    ) -> StreamEntries | None:
-        """Read new or pending entries from a Redis Stream consumer group."""
-
-    def xack(self, name: str, groupname: str, *ids: str | bytes) -> int:
-        """Acknowledge processed entries in a Redis Stream consumer group."""
-
-    def eval(
-        self,
-        script: str,
-        numkeys: int,
-        *keys_and_args: str | bytes | int | float,
-    ) -> object:
-        """Execute an atomic Redis Lua script."""
-
-    def rpush(self, key: str, value: str) -> int:
-        """不推荐：向旧式 Redis List 队列追加事件，仅为兼容保留。"""
-
-    def lrange(self, key: str, start: int, end: int) -> list[str | bytes]:
-        """不推荐：读取旧式 Redis List 队列，仅为兼容保留。"""
-
-    def set(
-        self,
-        key: str,
-        value: str,
-        *,
-        nx: bool,
-        ex: int,
-    ) -> bool | None:
-        """Conditionally set a value with a TTL."""
-
-    def expire(self, key: str, time: int) -> bool:
-        """Set a key expiration time in seconds."""
-
-    def pubsub(self) -> "RedisPubSub":
-        """不推荐：创建旧式 Redis Pub/Sub 消费者，仅为兼容保留。"""
-
-    def close(self) -> None:
-        """Close the Redis client."""
-
-
-class RedisPubSub(Protocol):
-    """不推荐：旧式 Redis Pub/Sub 监听接口，仅为兼容保留。"""
-
-    def subscribe(self, *channels: str) -> None:
-        """不推荐：订阅旧式 Redis Pub/Sub 通道，仅为兼容保留。"""
-
-    def listen(self) -> Iterator[Mapping[str, object]]:
-        """Yield transport messages until the listener is closed."""
-
-    def close(self) -> None:
-        """Close the Pub/Sub listener."""
-
-
-class InMemoryEventBus:
-    """Synchronous event bus for tests and single-process development."""
-
-    def __init__(self, *, stream_name: str = _STREAM_NAME) -> None:
-        """Initialize in-memory event storage for a named module Stream.
-
-        Args:
-            stream_name: Stream name used by ``publish_stream``.
-        """
-        self.stream_name = _validate_stream_name(stream_name)
-        self.published_events: list[Event] = []
-        self.queues: dict[str, list[Event]] = defaultdict(list)
-        self.streams: dict[
-            str, list[tuple[str, dict[str, str | bytes | int | float]]]
-        ] = defaultdict(list)
-        self._stream_counters: dict[str, int] = defaultdict(int)
-        self._handlers: dict[str, list[Callable[[Event], None]]] = defaultdict(list)
-        self._expiration_stop = threading.Event()
-        self._expiration_lock = threading.RLock()
-        self._expiration_thread: threading.Thread | None = None
-
-    def publish(self, event: Event) -> None:
-        """不推荐：同步执行本地通知处理器，仅为旧代码兼容保留。"""
-        self.published_events.append(event)
-        handlers = [
-            *self._handlers[event.event_type],
-            *self._handlers["*"],
-        ]
-        for handler in handlers:
-            handler(event)
-
-    def enqueue(self, queue_name: str, event: Event) -> None:
-        """不推荐：追加到旧式内存任务队列，仅为兼容保留。"""
-        self.queues[_queue_key(queue_name)].append(event)
-
-    def xadd(
-        self,
-        stream_name: str,
-        fields: StreamFields,
-    ) -> str:
-        """Append fields to an in-memory stream and return a synthetic entry ID."""
-        stream_name = _validate_stream_name(stream_name)
-        has_expiration = _expiration_timestamp(fields) is not None
-        with self._expiration_lock:
-            entries = self.streams[stream_name]
-            self._stream_counters[stream_name] += 1
-            entry_id = f"{self._stream_counters[stream_name]}-0"
-            entries.append((entry_id, dict(fields)))
-        if has_expiration:
-            self._ensure_expiration_worker()
-        return entry_id
-
-    def publish_stream(self, event: Event) -> str:
-        """Append an event to this module's in-memory Stream."""
-        return self.xadd(self.stream_name, event.to_envelope())
-
-    def close(self) -> None:
-        """Stop the in-memory expiration cleaner."""
-        self._expiration_stop.set()
-        if self._expiration_thread is not None:
-            self._expiration_thread.join(timeout=2)
-            self._expiration_thread = None
-
-    def _ensure_expiration_worker(self) -> None:
-        with self._expiration_lock:
-            if (
-                self._expiration_thread is not None
-                and self._expiration_thread.is_alive()
-            ):
-                return
-            self._expiration_stop.clear()
-            self._expiration_thread = threading.Thread(
-                target=self._clean_expired_entries,
-                name=f"hermes-memory-expiry-{self.stream_name}",
-                daemon=True,
-            )
-            self._expiration_thread.start()
-
-    def _clean_expired_entries(self) -> None:
-        while not self._expiration_stop.wait(_EXPIRATION_POLL_INTERVAL_SECONDS):
-            now_ms = _now_ms()
-            with self._expiration_lock:
-                for stream_name, entries in self.streams.items():
-                    self.streams[stream_name] = [
-                        (entry_id, fields)
-                        for entry_id, fields in entries
-                        if (
-                            (expires_at := _expiration_timestamp(fields)) is None
-                            or expires_at > now_ms
-                        )
-                    ]
-
-    def subscribe(
-        self,
-        event_type: str,
-        handler: Callable[[Event], None],
-    ) -> None:
-        """不推荐：注册旧式本地通知处理器，仅为兼容保留。"""
-        if event_type != "*":
-            Event.validate_event_type(event_type)
-        self._handlers[event_type].append(handler)
-
-
 class RedisEventBus:
     """Redis Stream event bus with a JSON-backed module registration table."""
 
@@ -322,67 +81,82 @@ class RedisEventBus:
 
     def __init__(
         self,
-        redis_client: RedisClient,
+        redis_client: "Redis",
         *,
         stream_name: str = _STREAM_NAME,
+        consumer_stream_name: str | None = None,
         consumer_group: str | None = None,
         registration_file: str | Path | None = None,
         poll_interval: float = 60,
     ) -> None:
-        """Initialize a Redis event bus and its optional Stream consumer settings.
+        """Initialize a Redis event bus and its optional Stream consumer config.
 
         Args:
             redis_client: Configured Redis client owned by this bus.
-            stream_name: Redis Stream used by this module's event bus.
+            stream_name: Redis Stream used when publishing events.
+            consumer_stream_name: Redis Stream consumed by ``start``; defaults
+                to ``stream_name``.
             consumer_group: Module-specific consumer group. Required by ``start()``.
             registration_file: UTF-8 JSON mapping event types to handler keys;
                 ``"*"`` optionally routes every event to a shared handler.
             poll_interval: Registration-file polling interval in seconds.
 
         Raises:
-            ValueError: If the consumer group or polling interval is invalid.
+            ValueError: If the polling interval is invalid.
         """
-        if consumer_group is not None and (
-            not isinstance(consumer_group, str) or not consumer_group.strip()
-        ):
-            raise ValueError("consumer_group must be a non-empty string.")
-        if isinstance(poll_interval, bool) or not isinstance(
+        self._initialize_stream_config(stream_name, consumer_stream_name)
+        self._initialize_registration_config(
+            redis_client,
+            consumer_group,
+            registration_file,
             poll_interval,
-            (int, float),
-        ):
-            raise ValueError("poll_interval must be a positive number of seconds.")
-        if not math.isfinite(poll_interval) or poll_interval <= 0:
-            raise ValueError("poll_interval must be a positive number of seconds.")
+        )
+        self._initialize_worker_state()
 
-        self.stream_name = _validate_stream_name(stream_name)
-        self.dead_letter_stream = f"{self.stream_name}:dead-letter"
+    def _initialize_stream_config(
+        self,
+        stream_name: str,
+        consumer_stream_name: str | None,
+    ) -> None:
+        """Set up the publishing, consuming, and dead-letter Stream names."""
+        self.stream_name = stream_name
+        self.consumer_stream_name = (
+            consumer_stream_name if consumer_stream_name is not None else stream_name
+        )
+        self.dead_letter_stream = f"{self.consumer_stream_name}:dead-letter"
         self.STREAM_NAME = self.stream_name
         self.DEAD_LETTER_STREAM = self.dead_letter_stream
+
+    def _initialize_registration_config(
+        self,
+        redis_client: "Redis",
+        consumer_group: str | None,
+        reg_file: str | Path | None,
+        poll_interval: float,
+    ) -> None:
+        """Set up Redis and event-handler registration state."""
         self._redis = redis_client
         self._consumer_group = consumer_group
         self._registration_file = (
-            Path(registration_file) if registration_file is not None else None
+            Path(reg_file) if reg_file is not None else None
         )
-        self._poll_interval = float(poll_interval)
-        self._handlers: dict[str, list[Callable[[Event], None]]] = defaultdict(list)
-        self._declared_handlers: dict[str, Callable[[Event], None]] = {}
+        self._poll_interval = poll_interval
+        self._handlers: dict[str, list[Callable[[EventMeta], None]]] = defaultdict(list)
+        self._declared_handlers: dict[str, Callable[[EventMeta], None]] = {}
         self._registry: dict[str, str] = {}
         self._registry_lock = threading.RLock()
+
+    def _initialize_worker_state(self) -> None:
+        """Create the thread and stop-event state used by bus workers."""
         self._listener_thread: threading.Thread | None = None
         self._listener_stop = threading.Event()
-        self._pubsub: RedisPubSub | None = None
+        self._pubsub: "PubSub | None" = None
         self._stream_thread: threading.Thread | None = None
         self._registry_thread: threading.Thread | None = None
         self._stream_stop = threading.Event()
         self._expiration_stop = threading.Event()
         self._expiration_lock = threading.Lock()
         self._expiration_thread: threading.Thread | None = None
-
-    def ping(self) -> bool:
-        """Check connectivity through the underlying Redis client."""
-        connected = self._redis.ping()
-        self._ensure_expiration_worker()
-        return connected
 
     def close(self) -> None:
         """Stop all bus workers and close the underlying Redis client."""
@@ -399,11 +173,7 @@ class RedisEventBus:
                     )
             self._redis.close()
 
-    def publish(self, event: Event) -> None:
-        """不推荐：通过 Redis Pub/Sub 发布事件，仅为旧代码兼容保留。"""
-        self._redis.publish(f"event:{event.event_type}", event.to_json())
-
-    def publish_stream(self, event: Event) -> str | bytes:
+    def publish_stream(self, event: EventMeta) -> str | bytes:
         """Append an event envelope to this module's configured Stream."""
         return self.xadd(self.stream_name, event.to_envelope())
 
@@ -417,8 +187,7 @@ class RedisEventBus:
         Events containing ``expires_at`` are atomically indexed for expiration
         cleanup along with the Stream append.
         """
-        stream_name = _validate_stream_name(stream_name)
-        expires_at = _expiration_timestamp(fields)
+        expires_at = self._expiration_timestamp(fields)
         if expires_at is None:
             return self._redis.xadd(stream_name, fields)
 
@@ -430,7 +199,7 @@ class RedisEventBus:
             _APPEND_WITH_EXPIRY_SCRIPT,
             3,
             stream_name,
-            _expiration_index_key(stream_name),
+            self._expiration_index_key(stream_name),
             _EXPIRATION_STREAMS_KEY,
             *script_args,
         )
@@ -440,14 +209,14 @@ class RedisEventBus:
             )
         return entry_id
 
-    def enqueue(self, queue_name: str, event: Event) -> None:
+    def enqueue(self, queue_name: str, event: EventMeta) -> None:
         """不推荐：通过 Redis List 持久化任务，仅为旧代码兼容保留。"""
-        self._redis.lpush(_queue_key(queue_name), event.to_json())
+        self._redis.lpush(self._queue_key(queue_name), event.to_json())
 
     def register_handler(
         self,
         handler_key: str,
-        handler: Callable[[Event], None],
+        handler: Callable[[EventMeta], None],
     ) -> None:
         """Declare a callable that a JSON event registration may reference.
 
@@ -488,7 +257,7 @@ class RedisEventBus:
         self._reload_registry()
         try:
             self._redis.xgroup_create(
-                self.stream_name,
+                self.consumer_stream_name,
                 self._consumer_group,
                 id="0",
                 mkstream=True,
@@ -570,7 +339,7 @@ class RedisEventBus:
                         _DELETE_EXPIRED_SCRIPT,
                         1,
                         _EXPIRATION_STREAMS_KEY,
-                        _now_ms(),
+                        self._now_ms(),
                         _EXPIRATION_BATCH_SIZE,
                     )
                     if not isinstance(deleted, int):
@@ -589,7 +358,7 @@ class RedisEventBus:
                 if not self._expiration_stop.is_set():
                     logger.exception(
                         f"Failed to delete expired events from "
-                        f"Stream {self.stream_name!r}; retrying."
+                        f"Stream {self.consumer_stream_name!r}; retrying."
                     )
 
     def _reload_registry(self) -> None:
@@ -606,7 +375,7 @@ class RedisEventBus:
             registry: dict[str, str] = {}
             for event_type, handler_key in registration_data.items():
                 if event_type != "*":
-                    Event.validate_event_type(event_type)
+                    EventMeta.validate_event_type(event_type)
                 if not isinstance(handler_key, str) or not handler_key.strip():
                     raise ValueError(
                         f"Handler key for event {event_type!r} must be a "
@@ -642,7 +411,7 @@ class RedisEventBus:
                         return
                     if self._dispatch_stream_entry(entry_id, fields):
                         acknowledged = self._redis.xack(
-                            self.stream_name,
+                            self.consumer_stream_name,
                             self._consumer_group,
                             entry_id,
                         )
@@ -673,7 +442,7 @@ class RedisEventBus:
         batches = self._redis.xreadgroup(
             self._consumer_group,
             self._consumer_group,
-            {self.stream_name: last_id},
+            {self.consumer_stream_name: last_id},
             count=self._READ_BATCH_SIZE,
             block=self._READ_BLOCK_MILLISECONDS if last_id == ">" else None,
         )
@@ -690,20 +459,20 @@ class RedisEventBus:
     ) -> bool:
         """Dispatch one entry and return whether it may be acknowledged."""
         try:
-            event = Event.from_envelope(_decode_stream_fields(fields))
+            event = EventMeta.from_envelope(self._decode_stream_fields(fields))
         except (UnicodeDecodeError, TypeError, EventFormatError) as error:
             self._write_dead_letter(entry_id, fields, error)
             logger.error(
-                f"Invalid Event in Redis Stream entry {entry_id!r}; "
+                f"Invalid EventMeta in Redis Stream entry {entry_id!r}; "
                 f"copied to {self.dead_letter_stream!r}; "
                 f"format_error={type(error).__name__}."
             )
             return True
 
-        if event.expires_at is not None and event.expires_at <= _now_ms():
+        if event.expires_at is not None and event.expires_at <= self._now_ms():
             logger.info(
                 f"Skipped expired event {event.event_id!r} from "
-                f"Stream {self.stream_name!r}."
+                f"Stream {self.consumer_stream_name!r}."
             )
             return True
 
@@ -759,7 +528,7 @@ class RedisEventBus:
                 else field_key
             )
             dead_letter_fields[normalized_key] = value
-        dead_letter_fields["original_stream_id"] = _decode_stream_value(entry_id)
+        dead_letter_fields["original_stream_id"] = self._decode_stream_value(entry_id)
         dead_letter_fields["error"] = type(error).__name__
         try:
             self._redis.xadd(self.dead_letter_stream, dead_letter_fields)
@@ -768,105 +537,6 @@ class RedisEventBus:
                 f"Failed to copy invalid Stream entry {entry_id!r} to dead-letter."
             )
             raise
-
-    def subscribe(
-        self,
-        event_type: str,
-        handler: Callable[[Event], None],
-    ) -> None:
-        """不推荐：注册旧式 Redis Pub/Sub 处理器，仅为兼容保留。"""
-        Event.validate_event_type(event_type)
-        handlers = self._handlers[event_type]
-        handlers.append(handler)
-        # If we are already listening on Redis, keep the subscription up-to-date.
-        # Otherwise, start the background listener immediately so a newly registered
-        # consumer does not miss messages that arrive before the app explicitly calls
-        # start_listener().
-        try:
-            if (
-                self._listener_thread is not None
-                and self._listener_thread.is_alive()
-            ):
-                if self._pubsub is None:
-                    raise RuntimeError(
-                        "Redis event listener has no Pub/Sub connection."
-                    )
-                self._pubsub.subscribe(f"event:{event_type}")
-            else:
-                self.start_listener()
-        except Exception:
-            handlers.pop()
-            if not handlers:
-                del self._handlers[event_type]
-            raise
-
-    def dispatch(self, serialized_event: str | bytes) -> None:
-        """不推荐：分发旧式 Redis Pub/Sub 事件，仅为兼容保留。"""
-        event = Event.from_json(serialized_event)
-        if event.expires_at is not None and event.expires_at <= _now_ms():
-            logger.info(
-                f"Skipped expired event {event.event_id!r} from Pub/Sub."
-            )
-            return
-        for handler in self._handlers[event.event_type]:
-            try:
-                handler(event)
-            except Exception:
-                logger.exception(
-                    f"Event handler failed for event_type={event.event_type} "
-                    f"trace_id={event.trace_id}"
-                )
-
-    def start_listener(self) -> None:
-        """不推荐：启动旧式 Pub/Sub 监听器，仅为兼容保留。"""
-        if self._listener_thread is not None and self._listener_thread.is_alive():
-            return
-        if not self._handlers:
-            raise RuntimeError("No event handlers are registered.")
-
-        channels = [f"event:{event_type}" for event_type in self._handlers]
-        self._listener_stop.clear()
-        pubsub = self._redis.pubsub()
-        try:
-            pubsub.subscribe(*channels)
-        except Exception:
-            try:
-                pubsub.close()
-            except Exception:
-                logger.exception(
-                    "Failed to close Redis Pub/Sub after subscribe failure."
-                )
-            raise
-
-        listener_thread = threading.Thread(
-            target=self._listen,
-            name="hermes-redis-event-listener",
-            daemon=True,
-        )
-        self._pubsub = pubsub
-        self._listener_thread = listener_thread
-        try:
-            listener_thread.start()
-        except Exception:
-            self._pubsub = None
-            self._listener_thread = None
-            try:
-                pubsub.close()
-            except Exception:
-                logger.exception(
-                    "Failed to close Redis Pub/Sub after listener startup failure."
-                )
-            raise
-
-    def stop_listener(self) -> None:
-        """不推荐：停止旧式 Pub/Sub 监听器，仅为兼容保留。"""
-        self._listener_stop.set()
-        if self._pubsub is not None:
-            self._pubsub.close()
-            self._pubsub = None
-        if self._listener_thread is not None:
-            self._listener_thread.join(timeout=1)
-            self._listener_thread = None
 
     def _listen(self) -> None:
         """Consume Redis message events until the listener is stopped."""
@@ -887,164 +557,64 @@ class RedisEventBus:
             if not self._listener_stop.is_set():
                 logger.exception("Redis event listener stopped unexpectedly.")
 
+    @staticmethod
+    def _queue_key(queue_name: str) -> str:
+        """Return a validated Redis task queue key."""
+        if not isinstance(queue_name, str) or not queue_name.strip():
+            raise ValueError("queue_name must be a non-empty string.")
+        return f"queue:{queue_name.strip()}"
 
-class InMemoryEventRecordStore:
-    """Natural-day deduplication store with fallback event lookup."""
+    @staticmethod
+    def _expiration_index_key(stream_name: str) -> str:
+        """Build the sorted-set key used to schedule Stream entry expiration."""
+        return f"{stream_name}:expiration-index"
 
-    def __init__(self) -> None:
-        """Initialize empty deduplication and event-history collections."""
-        self._events: dict[tuple[str, date], list[Event]] = defaultdict(list)
-        self._keys: set[tuple[str, date, str]] = set()
-
-    def record_once(
-        self,
-        market: str,
-        trading_date: date,
-        event: Event,
-    ) -> bool:
-        """Record a market event exactly once for its natural calendar day."""
-        key = (market, trading_date, event.event_type)
-        if key in self._keys:
-            return False
-        self._keys.add(key)
-        self._events[(market, trading_date)].append(event)
-        return True
-
-    def events_for(
-        self,
-        market: str,
-        trading_date: date,
-    ) -> list[Event]:
-        """Return a copy of market events recorded for the requested date."""
-        now_ms = _now_ms()
-        return [
-            event
-            for event in self._events[(market, trading_date)]
-            if event.expires_at is None or event.expires_at > now_ms
-        ]
-
-
-class RedisEventRecordStore:
-    """Redis-backed natural-day idempotency and fallback event history."""
-
-    _TTL_SECONDS = 7 * 24 * 60 * 60
-
-    def __init__(self, redis_client: RedisClient) -> None:
-        """Initialize the Redis-backed event record store."""
-        self._redis = redis_client
-
-    def record_once(
-        self,
-        market: str,
-        trading_date: date,
-        event: Event,
-    ) -> bool:
-        """Store one event only when it was not emitted earlier that day."""
-        deduplication_key = (
-            f"market-event:dedup:{market}:{trading_date.isoformat()}:"
-            f"{event.event_type}"
+    @staticmethod
+    def _expiration_timestamp(
+        fields: Mapping[str | bytes, str | bytes | int | float],
+    ) -> int | None:
+        """Read and validate an optional UTC expiration timestamp from Stream fields."""
+        raw_expiration = next(
+            (
+                value
+                for key, value in fields.items()
+                if RedisEventBus._decode_stream_key(key) == "expires_at"
+            ),
+            None,
         )
-        if not self._redis.set(
-            deduplication_key,
-            event.trace_id,
-            nx=True,
-            ex=self._TTL_SECONDS,
-        ):
-            return False
+        if raw_expiration is None:
+            return None
+        try:
+            expires_at = int(RedisEventBus._decode_stream_value(raw_expiration))
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                "expires_at must be a valid millisecond Unix timestamp."
+            ) from error
+        if expires_at <= 0 or expires_at > 10_000_000_000_000:
+            raise ValueError("expires_at must be a valid millisecond Unix timestamp.")
+        return expires_at
 
-        history_key = _history_key(market, trading_date)
-        self._redis.rpush(history_key, event.to_json())
-        self._redis.expire(history_key, self._TTL_SECONDS)
-        return True
+    @staticmethod
+    def _now_ms() -> int:
+        """Return the current UTC time as a Unix timestamp in milliseconds."""
+        return int(datetime.now(timezone.utc).timestamp() * 1000)
 
-    def events_for(
-        self,
-        market: str,
-        trading_date: date,
-    ) -> list[Event]:
-        """Read retained events to let restarted modules compensate for Pub/Sub."""
-        now_ms = _now_ms()
-        return [
-            event
-            for serialized_event in self._redis.lrange(
-                _history_key(market, trading_date),
-                0,
-                -1,
-            )
-            if (
-                (event := Event.from_json(serialized_event)).expires_at is None
-                or event.expires_at > now_ms
-            )
-        ]
-
-
-def _queue_key(queue_name: str) -> str:
-    """Return a validated Redis task queue key."""
-    if not isinstance(queue_name, str) or not queue_name.strip():
-        raise ValueError("queue_name must be a non-empty string.")
-    return f"queue:{queue_name.strip()}"
-
-
-def _validate_stream_name(stream_name: str) -> str:
-    """Validate and return a Redis Stream name."""
-    if not isinstance(stream_name, str) or not stream_name.strip():
-        raise ValueError("stream_name must be a non-empty string.")
-    return stream_name.strip()
-
-
-def _expiration_index_key(stream_name: str) -> str:
-    """Build the sorted-set key used to schedule Stream entry expiration."""
-    return f"{stream_name}:expiration-index"
-
-
-def _expiration_timestamp(
-    fields: Mapping[str | bytes, str | bytes | int | float],
-) -> int | None:
-    """Read and validate an optional UTC expiration timestamp from Stream fields."""
-    raw_expiration = next(
-        (
-            value
+    @staticmethod
+    def _decode_stream_fields(fields: StreamMessageFields) -> dict[str, str]:
+        """Decode Redis Stream field names and values to the EventMeta wire format."""
+        return {
+            RedisEventBus._decode_stream_key(key): RedisEventBus._decode_stream_value(value)
             for key, value in fields.items()
-            if _decode_stream_key(key) == "expires_at"
-        ),
-        None,
-    )
-    if raw_expiration is None:
-        return None
-    try:
-        expires_at = int(_decode_stream_value(raw_expiration))
-    except (TypeError, ValueError) as error:
-        raise ValueError(
-            "expires_at must be a valid millisecond Unix timestamp."
-        ) from error
-    if expires_at <= 0 or expires_at > 10_000_000_000_000:
-        raise ValueError("expires_at must be a valid millisecond Unix timestamp.")
-    return expires_at
+        }
+
+    @staticmethod
+    def _decode_stream_key(value: str | bytes) -> str:
+        """Decode one Redis Stream field name."""
+        return value.decode("utf-8") if isinstance(value, bytes) else value
+
+    @staticmethod
+    def _decode_stream_value(value: str | bytes | int | float) -> str:
+        """Decode or stringify one Redis Stream field value."""
+        return value.decode("utf-8") if isinstance(value, bytes) else str(value)
 
 
-def _now_ms() -> int:
-    """Return the current UTC time as a Unix timestamp in milliseconds."""
-    return int(datetime.now(timezone.utc).timestamp() * 1000)
-
-
-def _decode_stream_fields(fields: StreamMessageFields) -> dict[str, str]:
-    """Decode Redis Stream field names and values to the Event wire format."""
-    return {
-        _decode_stream_key(key): _decode_stream_value(value)
-        for key, value in fields.items()
-    }
-
-
-def _decode_stream_key(value: str | bytes) -> str:
-    """Decode one Redis Stream field name."""
-    return value.decode("utf-8") if isinstance(value, bytes) else value
-
-
-def _decode_stream_value(value: str | bytes | int | float) -> str:
-    """Decode or stringify one Redis Stream field value."""
-    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
-
-
-def _history_key(market: str, trading_date: date) -> str:
-    """Build the history key used for a market's calendar date."""
-    return f"market-event:history:{market}:{trading_date.isoformat()}"

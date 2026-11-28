@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from .constants import DEFAULT_TIMEZONE
+DEFAULT_TIMEZONE = "Asia/Shanghai"
 
 
 class TimeCore:

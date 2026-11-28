@@ -4,13 +4,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from event_engine.event_engine import Event
+from event_engine.event_engine import EventMeta
 
-from .constants import DEFAULT_TIMEZONE
+from .time_core import DEFAULT_TIMEZONE
 
 
 @dataclass
-class TimeEvent(Event):
+class TimeEvent(EventMeta):
     """Event specialized for clock and schedule driven notifications."""
 
     timezone: str = DEFAULT_TIMEZONE

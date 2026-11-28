@@ -40,6 +40,8 @@ bash scripts/create_docker_env.sh
 
 脚本会在 Ubuntu、Redis 和 Apache Compose 目录分别创建权限为 `600` 的 `.env.secrets`。Redis 密码和 Django `SECRET_KEY` 在未通过同名 shell 环境变量提供时会自动生成；如需配置 MySQL 或邮件凭据，可在运行脚本前导出对应环境变量。已有 `.env.secrets` 不会被覆盖。请勿将生成文件提交到版本控制。
 
+如需指定服务器名、Redis 地址/凭据或 MySQL 地址/端口，请在运行脚本前导出对应环境变量；Redis 用户名和密码会写入 Ubuntu 与 Redis 两个受保护的 `.env.secrets`，确保两端一致。
+
 然后分别启动或重建服务，使新变量进入容器：
 
 ```bash
@@ -54,6 +56,14 @@ docker compose up -d --build
 ```
 
 Ubuntu 和 Redis Compose 使用显式 `--env-file` 读取 Redis 凭据用于变量插值；Apache Compose 直接从其 `.env.secrets` 读取 WebUI 配置。邮件配置默认留空；启用邮件功能前需提供相应的 SMTP/IMAP 值。应用和 WebUI 的 MySQL 凭据必须与数据库服务端配置匹配。
+
+### Supervisor 服务管理
+
+Ubuntu 镜像安装 Supervisor，并在容器入口中以后台模式启动。它从镜像内的配置启动 `data_service`、`event_service` 和 `time_agent_service`；服务配置位于 `supervisor_config/`，Dockerfile 会将其复制到 Supervisor 的配置目录。
+
+Supervisor 将 `SERVER_NAME`、`REDIS_URL`、`REDIS_USERNAME`、`REDIS_PASSWORD`、`MYSQL_HOST` 和 `MYSQL_PORT` 从 Compose 运行环境传递给各服务。请通过 `.env.secrets` 或其他受保护的运行时环境设置这些值；Redis 用户名和密码必须与 Redis 容器使用的凭据一致，不能写入镜像或 Supervisor 配置文件。
+
+镜像使用构建主机 `docker_lib/Ubuntu_image/requirements.txt` 中的依赖清单，通过虚拟环境中的 pip 安装 Python 依赖。该文件不纳入版本控制，构建前需确保它已放在 Ubuntu 镜像目录。Compose 构建上下文和 Dockerfile 路径都相对于 Ubuntu 镜像目录；Dockerfile 中的 `COPY` 源和目标均使用相对路径，移动该目录时不依赖仓库根目录位置。
 
 ```bash
 # 构建并后台启动开发容器

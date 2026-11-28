@@ -1,7 +1,7 @@
 #!/opt/application/venv/bin/python3
 """SSE spider service
 
-Fetches SSE listings periodically and publishes events to a Redis-backed EventBus.
+Fetches SSE listings periodically and publishes events to a RedisEventBus.
 This module is written to be importable and runnable as a simple service entrypoint.
 
 Configuration via environment variables:
@@ -19,7 +19,7 @@ import os
 import time
 
 from event_service import create_redis_event_bus
-from event_engine.event import Event
+from event_engine.event import EventMeta
 from basic_utils.logging import configure_logging, get_logger
 from website_agent.website.agent import WebsiteAgent
 from website_agent.website.site_sse import SiteSSE
@@ -31,13 +31,13 @@ _DEFAULT_REDIS_URL = "redis://redis:6379/0"
 REDIS_STREAM = os.environ.get("REDIS_STREAM_NAME", "market:listings:sse")
 
 
-def records_to_events(records) -> list[Event]:
+def records_to_events(records) -> list[EventMeta]:
     events = []
     for r in records:
         code = r.get("code")
         name = r.get("name")
         meta = {k: v for k, v in r.items() if k not in ("code", "name")}
-        ev = Event.create("market.listing.sse", source="sse_spider", event_data={"code": code, "name": name, "meta": meta})
+        ev = EventMeta.create("market.listing.sse", source="sse_spider", event_data={"code": code, "name": name, "meta": meta})
         events.append(ev)
     return events
 
@@ -77,7 +77,7 @@ def run_once_and_publish() -> int:
     published_rows = 0
     agent: WebsiteAgent | None = None
 
-    def publish_event(event: Event) -> None:
+    def publish_event(event: EventMeta) -> None:
         nonlocal published_rows
         event_bus.publish(event)
         event_bus.xadd(
@@ -91,7 +91,7 @@ def run_once_and_publish() -> int:
         event_bus.ping()
         agent = WebsiteAgent(publisher=publish_event)
         agent.register(SiteSSE())
-        request_event = Event.create(
+        request_event = EventMeta.create(
             "data.fetch.requested",
             "sse_spider",
             {

@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from event_engine.event import Event
+from event_engine.event import EventMeta
 
 from website_agent.http_utils.client import HttpClient, HttpFatalError
 from website_agent.http_utils.robots import RobotsChecker
@@ -105,7 +105,7 @@ class WebsiteAgent:
     def __init__(
         self,
         config: Any | None = None,
-        publisher: Callable[[Event], None] | None = None,
+        publisher: Callable[[EventMeta], None] | None = None,
     ) -> None:
         self._config = config
         self._publisher = publisher or (lambda event: None)
@@ -164,7 +164,7 @@ class WebsiteAgent:
             "source": site.name,
             "rows": rows,
         }
-        event = Event.create(
+        event = EventMeta.create(
             event_type,
             "website_agent",
             payload,
@@ -179,7 +179,7 @@ class WebsiteAgent:
             "error": str(error),
             "source": site.name if site else "website_agent",
         }
-        event = Event.create(
+        event = EventMeta.create(
             "data.error.raised",
             "website_agent",
             payload,
@@ -187,7 +187,7 @@ class WebsiteAgent:
         )
         self._publisher(event)
 
-    def on_fetch_requested(self, event: Event) -> None:
+    def on_fetch_requested(self, event: EventMeta) -> None:
         task_payload = (
             event.event_data.get("task")
             if isinstance(event.event_data, dict)

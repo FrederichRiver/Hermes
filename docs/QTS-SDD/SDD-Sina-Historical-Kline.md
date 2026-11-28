@@ -19,7 +19,7 @@
 调用方通过 `data.fetch.requested` 请求指定证券和日期范围：
 
 ```python
-Event.create(
+EventMeta.create(
     "data.fetch.requested",
     "scheduler",
     {

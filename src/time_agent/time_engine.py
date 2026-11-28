@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from .constants import DEFAULT_TIMEZONE
+from .time_core import DEFAULT_TIMEZONE
 
 
 class TimeEngine:

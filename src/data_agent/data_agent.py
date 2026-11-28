@@ -1,92 +1,89 @@
-"""Event-driven persistence orchestration for data-engine tables."""
+"""DataAgent：按事件调度数据任务，并将结果写入数据表。"""
 
+# JSON 用于读取任务注册配置；线程模块用于配置热重载和停止信号。
 import json
 import threading
-from collections.abc import Callable, Mapping
+# 这些类型描述事件回调、数据库映射、配置路径及任务类的动态类型。
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# 日志统一使用项目的日志配置；EventMeta/RedisEventBus/EventEngine/TaskMeta 构成事件调度链。
 from basic_utils.logging import get_logger
-from event_engine.event import Event
-from event_engine.event_bus import EventBus
+from event_engine.event import EventMeta
+from event_engine.event_bus import RedisEventBus
 from event_engine.event_engine import EventEngine
 from event_engine.task import TaskMeta
 
+# tasks 模块提供 JSON 配置允许引用的任务类。
 from . import tasks
+# 表名常量和表操作类分别提供表标识及具体的数据写入实现。
 from .constants import STOCK_LIST_TABLE as STOCK_LIST_TABLE_NAME
 from .mysql_meta import MySQLDB
 from .stock_tables import TableStockDailyBarEntity, TableStockListEntity
 
 
 logger = get_logger(__name__)
+# 任务清单每 600 秒重读一次；启动时另会立即加载一次。
 _TASK_REGISTRY_POLL_INTERVAL_SECONDS = 600
 
 
 class DataAgent:
-    """将 Redis 事件路由至已配置任务和数据库表操作。"""
+    """消费 Redis 事件、按配置运行任务，并处理任务结果的持久化。"""
 
+    # WebsiteAgent 兼容完成事件及 DataAgent 任务结果的事件类型。
     STOCK_LIST_EVENT = "data.task.finished"
     STOCK_LIST_RESULT_EVENT = "data.stocklist.finish"
+    # 兼容的 SSE 股票列表任务与来源标识。
     STOCK_LIST_TASK = "symbol_list"
     STOCK_LIST_SOURCE = "sse"
+    # Redis 路由 JSON 引用的稳定 handler 键。
     STOCK_LIST_HANDLER_KEY = "persist_sse_stock_results"
     TASK_FINISHED_HANDLER_KEY = "persist_task_finished"
     TASK_TRIGGER_HANDLER_KEY = "run_registered_tasks"
-    STOCK_DATABASE = "stock_data"
+    # 默认股票数据库、表名以及历史日线数据来源约定。
     STOCK_LIST_TABLE = STOCK_LIST_TABLE_NAME
     HISTORICAL_KLINE_TASK = "historical_kline"
     SINA_SOURCE = "sina"
     STOCK_DAILY_TABLE = "stock_daily"
+    # 任务产生的结果事件保留一小时。
     EVENT_EXPIRATION_SECONDS = 60 * 60
 
     def __init__(
         self,
-        event_bus: EventBus,
-        mysql_dbs: Mapping[str, MySQLDB],
+        event_bus: RedisEventBus,
         *,
-        stock_db_name: str = STOCK_DATABASE,
+        database_config_path: str | Path | None = None,
         task_registry_path: str | Path | None = None,
     ) -> None:
-        """初始化数据代理并登记事件处理器。
+        """读取数据库配置、校验依赖、准备数据库表，并登记事件处理器。
 
         Args:
-            event_bus: 消费 Redis Stream 事件并发布任务结果的事件总线。
-            mysql_dbs: 以数据库名为键的 MySQL 连接映射。
-            stock_db_name: 用于股票索引和日线数据的数据库名。
-            task_registry_path: trigger 与任务类的 JSON 配置路径。
+            event_bus: 接收 Redis Stream 事件并发布任务结果的事件总线。
+            database_config_path: 数据库名配置 JSON 文件路径，默认读取 src/data-agent-databases.json。
+            task_registry_path: trigger 与任务类配对配置的 JSON 文件路径。
         """
+        # 先验证注入对象，避免后续初始化期间因接口不匹配产生隐晦错误。
         if not callable(getattr(event_bus, "subscribe", None)):
             raise TypeError("event_bus must provide subscribe(event_type, handler).")
-        if not isinstance(mysql_dbs, Mapping) or not mysql_dbs:
-            raise ValueError("mysql_dbs must contain at least one MySQLDB.")
-        if stock_db_name not in mysql_dbs:
-            raise ValueError(
-                f"Stock database {stock_db_name!r} is not present in mysql_dbs."
-            )
-        if any(not isinstance(database, MySQLDB) for database in mysql_dbs.values()):
-            raise TypeError("Every mysql_dbs value must be a MySQLDB instance.")
 
         self.event_bus = event_bus
-        self.mysql_dbs = dict(mysql_dbs)
-        self.stock_db_name = stock_db_name
-        self.task_registry_path = (
-            Path(task_registry_path)
-            if task_registry_path is not None
-            else Path(__file__).parents[1] / "data-event.json"
+        self.database_config_path = self._resolve_path(
+            database_config_path, "data-agent-databases.json"
         )
-        self.event_handlers: dict[str, Callable[[Event], None]] = {}
-        self.task_registry: dict[str, tuple[TaskMeta, ...]] = {}
-        self._task_pairs: frozenset[tuple[str, str]] = frozenset()
-        self._task_engine = EventEngine(
-            bus=event_bus,
-            event_expiration_seconds=self.EVENT_EXPIRATION_SECONDS,
+        self.task_registry_path = self._resolve_path(
+            task_registry_path, "data-agent-tasks.json"
         )
-        self._task_registry_lock = threading.RLock()
-        self._task_registry_stop = threading.Event()
-        self._task_registry_thread: threading.Thread | None = None
-        self.status = False
+        self.stock_db_name, self.mysql_dbs = self._connect_databases(
+            self.database_config_path
+        )
+        self._prepare_stock_tables()
+        self._init_runtime_state()
+        self.register_default_handlers()
 
-        stock_db = self.mysql_dbs[stock_db_name]
+    def _prepare_stock_tables(self) -> None:
+        """为股票库登记 DataAgent 所需的表操作对象；调用方已登记时沿用原对象。"""
+        stock_db = self.mysql_dbs[self.stock_db_name]
         if self.STOCK_LIST_TABLE not in stock_db.tables:
             stock_db.register_table(
                 self.STOCK_LIST_TABLE,
@@ -108,28 +105,102 @@ class DataAgent:
                 f"Table {self.STOCK_DAILY_TABLE!r} must provide upsert_sina_bars()."
             )
 
-        self.register_event(self.STOCK_LIST_EVENT, self._on_task_finished)
-        self.register_event(
-            self.STOCK_LIST_RESULT_EVENT,
-            self._on_stock_data_get_finished,
+    def _init_runtime_state(self) -> None:
+        """初始化任务注册表、任务引擎、重载线程控制对象与运行状态。"""
+        # event_handler 保存事件类型到回调的映射；task_registry 保存触发器到任务实例的映射。
+        self.event_handler: dict[str, Callable[[EventMeta], None]] = {}
+        self.task_registry: dict[str, tuple[TaskMeta, ...]] = {}
+        self._task_pair: frozenset[tuple[str, str]] = frozenset()
+        # EventEngine 执行已注册任务，并将任务返回值包装成结果事件发布。
+        self._task_engine = EventEngine(
+            bus=self.event_bus,
+            event_expiration_seconds=self.EVENT_EXPIRATION_SECONDS,
         )
+        # 锁保护任务清单切换；停止事件用于结束后台重载线程。
+        self._task_registry_lock = threading.RLock()
+        self._task_registry_stop = threading.Event()
+        self._task_registry_thread: threading.Thread | None = None
+        # 只有启动后才处理事件，关闭时会先将状态置为 False。
+        self.status = False
+
+    def register_default_handlers(self) -> None:
+        """登记 WebsiteAgent 完成事件与 TaskMeta 结果事件两条数据接收路径。"""
         self._register_bus_handlers()
+
+    @staticmethod
+    def _resolve_path(path: str | Path | None, default_name: str) -> Path:
+        """返回调用方指定的路径；未指定时使用 src 目录下的默认配置文件。"""
+        if path is not None:
+            return Path(path)
+        return Path(__file__).parents[1] / default_name
+
+    def _connect_databases(self, config_path: Path) -> tuple[str, dict[str, MySQLDB]]:
+        """按配置创建并连接全部数据库；任一失败时关闭已建立的连接。
+
+        数据库名来自 JSON，连接凭据由 MySQLMeta 从环境变量读取。
+        """
+        stock_db_name, database_name_list = self._load_database_config(config_path)
+        mysql_db: dict[str, MySQLDB] = {}
+        try:
+            for database_name in database_name_list:
+                database = MySQLDB(
+                    host=None,
+                    port=None,
+                    user=None,                    password=None,
+                    database=database_name,
+                )
+                database.connect()
+                mysql_db[database_name] = database
+        except Exception:
+            for database in mysql_db.values():
+                database.close()
+            raise
+        return stock_db_name, mysql_db
+
+    def _load_database_config(self, config_path: Path) -> tuple[str, tuple[str, ...]]:
+
+        """读取数据库名配置，返回股票库名与需要连接的数据库名列表。"""
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise ValueError(f"Invalid DataAgent database config {config_path}.") from error
+        if not isinstance(config, dict):
+            raise ValueError(f"{config_path} must contain a JSON object.")
+
+        stock_db_name = config.get("stock_db_name")
+        database_name_list = config.get("mysql_dbs")
+        if not isinstance(stock_db_name, str) or not stock_db_name.strip():
+            raise ValueError("stock_db_name must be a non-empty string.")
+        if not isinstance(database_name_list, list) or not database_name_list:
+            raise ValueError("mysql_dbs must be a non-empty list of database names.")
+        if any(not isinstance(name, str) or not name.strip() for name in database_name_list):
+            raise ValueError("mysql_dbs must contain only non-empty strings.")
+        if len(set(database_name_list)) != len(database_name_list):
+            raise ValueError("mysql_dbs must not contain duplicate database names.")
+        if stock_db_name not in database_name_list:
+            raise ValueError(
+                f"Stock database {stock_db_name!r} is not present in mysql_dbs."
+            )
+        return stock_db_name, tuple(database_name_list)
 
     def register_event(
         self,
         event_type: str,
-        handler: Callable[[Event], None],
+        handler: Callable[[EventMeta], None],
     ) -> None:
-        """Register an event-specific handler for wildcard event dispatch."""
+        """登记事件类型对应的回调，供本地通配分发使用。"""
+        # 校验事件键与回调，避免空键、非函数或覆盖既有处理器。
         if not isinstance(event_type, str) or not event_type.strip():
             raise ValueError("event_type must be a non-empty string.")
         if not callable(handler):
             raise TypeError("handler must be callable.")
-        if event_type in self.event_handlers:
+        if event_type in self.event_handler:
             raise ValueError(f"Event handler already registered for {event_type!r}.")
-        self.event_handlers[event_type] = handler
+        self.event_handler[event_type] = handler
 
     def _register_bus_handlers(self) -> None:
+        """把稳定的 handler 键绑定到实现函数，供 Redis 路由配置引用。"""
+        # RedisEventBus 使用 data-event.json 将事件类型映射到这些键。
         register_handler = getattr(self.event_bus, "register_handler", None)
         if callable(register_handler):
             register_handler(
@@ -146,59 +217,68 @@ class DataAgent:
             )
             return
 
+        # 内存事件总线没有 JSON 路由注册接口，改用通配订阅进行本地分发。
         self.event_bus.subscribe("*", self._dispatch_event)
 
-    def _dispatch_event(self, event: Event) -> None:
+    def _dispatch_event(self, event: EventMeta) -> None:
+        """本地事件总线的分发入口：先执行专用处理器，再尝试触发任务。"""
         if not self.status:
             return
-        handler = self.event_handlers.get(event.event_type)
+        # 内存事件总线不使用 JSON handler 键，直接按事件类型查找回调。
+        handler = self.event_handler.get(event.event_type)
         if handler is not None:
             handler(event)
         self._dispatch_registered_tasks(event)
 
-    def _on_task_finished(self, event: Event) -> None:
-        """處理 WebsiteAgent 完成事件及新浪历史日线事件。
+    def _on_task_finished(self, event: EventMeta) -> None:
+        """处理 WebsiteAgent 股票列表完成事件和新浪历史日线事件。
 
         Args:
-            event: WebsiteAgent 或新浪数据任务的完成事件。
+            event: 携带 task_type、source 及任务结果的完成事件。
         """
+        # 关闭期间忽略新回调，防止数据库连接清理后仍有写入。
         if not self.status:
             return
+        # 此处理器兼容原始 WebsiteAgent 结果格式。
         event_data = event.event_data
         if not isinstance(event_data, dict):
             raise ValueError("data.task.finished requires dictionary event_data.")
         task_type = event_data.get("task_type")
         source = event_data.get("source")
+        # WebsiteAgent 的兼容格式直接携带 SSE 原始 rows，写入股票列表表。
         if task_type == self.STOCK_LIST_TASK and source == self.STOCK_LIST_SOURCE:
-            rows = event_data.get("rows")
-            if not isinstance(rows, list):
+            row = event_data.get("rows")
+            if not isinstance(row, list):
                 raise ValueError("SSE symbol-list completion requires a rows list.")
 
             stock_db = self.mysql_dbs[self.stock_db_name]
             stock_table = stock_db.table(self.STOCK_LIST_TABLE)
-            stock_table.upsert_sse_stocks(rows)
+            stock_table.upsert_sse_stocks(row)
             return
+        # 仅处理指定来源的历史日线任务，其余完成事件不属于此处理器职责。
         if task_type != self.HISTORICAL_KLINE_TASK or source != self.SINA_SOURCE:
             return
-        rows = event_data.get("rows")
-        if not isinstance(rows, list):
+        row = event_data.get("rows")
+        if not isinstance(row, list):
             raise ValueError("Sina historical K-line completion requires a rows list.")
 
         stock_db = self.mysql_dbs[self.stock_db_name]
         daily_table = stock_db.table(self.STOCK_DAILY_TABLE)
-        affected_rows = daily_table.upsert_sina_bars(rows)
+        affected_row = daily_table.upsert_sina_bars(row)
         logger.info(
-            f"Received {len(rows)} Sina daily bars; upserted {affected_rows} rows."
+            f"Received {len(row)} Sina daily bars; upserted {affected_row} rows."
         )
 
-    def _on_stock_data_get_finished(self, event: Event) -> None:
-        """保存定时任务发布的规范化股票列表。
+    def _on_stock_data_get_finished(self, event: EventMeta) -> None:
+        """校验并保存 TaskMeta 发布的规范化 SSE 股票列表。
 
         Args:
-            event: ``data.stocklist.finish`` 抓取结果事件。
+            event: ``data.stocklist.finish`` 结果事件，含表名和股票列表。
         """
+        # 关闭期间拒绝处理，避免代理关闭后继续访问数据库。
         if not self.status:
             return
+        # 验证载荷顶层格式、目标表名和股票列表类型。
         event_data = event.event_data
         if not isinstance(event_data, dict):
             raise ValueError(
@@ -210,19 +290,20 @@ class DataAgent:
                 f"{self.STOCK_LIST_RESULT_EVENT} requires "
                 f"table_name={self.STOCK_LIST_TABLE!r}."
             )
-        result_stocks = event_data.get("stock_list")
-        if not isinstance(result_stocks, list):
+        result_stock = event_data.get("stock_list")
+        if not isinstance(result_stock, list):
             raise ValueError(
                 f"{self.STOCK_LIST_RESULT_EVENT} requires a stock_list list."
             )
 
-        result_rows: list[dict[str, object]] = []
-        for stock in result_stocks:
+        # 将任务结果字段映射为表操作对象所需的行字段；具体校验由表层负责。
+        result_row: list[dict[str, object]] = []
+        for stock in result_stock:
             if not isinstance(stock, dict):
                 raise ValueError(
                     f"Each {self.STOCK_LIST_RESULT_EVENT} stock must be an object."
                 )
-            result_rows.append(
+            result_row.append(
                 {
                     "code": stock.get("code"),
                     "name": stock.get("name"),
@@ -231,29 +312,33 @@ class DataAgent:
                 }
             )
 
+        # 通过登记的表操作对象写入，不在事件层拼接 SQL。
         stock_db = self.mysql_dbs[self.stock_db_name]
         stock_table = stock_db.table(table_name)
-        affected_rows = stock_table.upsert_sse_stocks(result_rows)
+        affected_row = stock_table.upsert_sse_stocks(result_row)
         logger.info(
-            f"Received {len(result_rows)} SSE stock records from "
+            f"Received {len(result_row)} SSE stock records from "
             f"{self.STOCK_LIST_RESULT_EVENT}; "
-            f"upserted {affected_rows} rows."
+            f"upserted {affected_row} rows."
         )
 
-    def reload_task_registry(self) -> None:
-        """重新加载 trigger 与 TaskMeta 类的配对配置。
+    def _read_task_triggers(
+        self,
+    ) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
+        """读取并验证任务配置，返回按任务分组的 trigger 与去重后的配对列表。
 
         Raises:
-            OSError: 配置文件无法读取时抛出。
-            ValueError: 配置内容或任务类定义不合法时抛出。
+            OSError: 配置文件不可读时抛出。
+            ValueError: 配置结构、事件类型或任务类定义不合法时抛出。
         """
         registry_data = json.loads(self.task_registry_path.read_text(encoding="utf-8"))
         if not isinstance(registry_data, list):
             raise ValueError("DataAgent task registry must be a JSON array.")
 
-        task_triggers: dict[str, list[str]] = {}
-        unique_pairs: list[tuple[str, str]] = []
-        seen_pairs: set[tuple[str, str]] = set()
+        # 按任务类收集触发器，同时记录唯一配对，避免配置重复触发同一任务。
+        task_trigger: dict[str, list[str]] = {}
+        unique_pair: list[tuple[str, str]] = []
+        seen_pair: set[tuple[str, str]] = set()
         for index, entry in enumerate(registry_data):
             if not isinstance(entry, dict):
                 raise ValueError(f"Task registry entry {index} must be an object.")
@@ -267,7 +352,8 @@ class DataAgent:
                 raise ValueError(
                     f"Task registry entry {index} requires a non-empty task name."
                 )
-            Event.validate_event_type(trigger)
+            # 事件名必须符合统一格式；任务只能来自 data_agent.tasks 的导出类。
+            EventMeta.validate_event_type(trigger)
             task_class: Any = getattr(tasks, task_name, None)
             if (
                 not isinstance(task_class, type)
@@ -280,46 +366,82 @@ class DataAgent:
                 )
 
             pair = (trigger, task_name)
-            if pair in seen_pairs:
+            if pair in seen_pair:
                 continue
-            seen_pairs.add(pair)
-            unique_pairs.append(pair)
-            task_triggers.setdefault(task_name, []).append(trigger)
+            seen_pair.add(pair)
+            unique_pair.append(pair)
+            task_trigger.setdefault(task_name, []).append(trigger)
+        return task_trigger, unique_pair
 
+    def reload_task(self) -> None:
+        """重新加载 trigger 与 TaskMeta 子类的配对配置。
+
+        Raises:
+            OSError: 配置文件不可读时抛出。
+            ValueError: 配置结构、事件类型或任务类定义不合法时抛出。
+        """
+        # 先完整读取并验证任务与 trigger 数据，失败时不覆盖当前有效任务清单。
+        task_trigger, unique_pair = self._read_task_triggers()
+        seen_pair = set(unique_pair)
+
+        # 使用新引擎构建完整任务映射，完成后再整体替换当前运行配置。
         engine = EventEngine(
             bus=self.event_bus,
             event_expiration_seconds=self.EVENT_EXPIRATION_SECONDS,
         )
-        tasks_by_name: dict[str, TaskMeta] = {}
-        for task_name, triggers in task_triggers.items():
+        task_by_name: dict[str, TaskMeta] = {}
+        for task_name, trigger_list in task_trigger.items():
             task_class = getattr(tasks, task_name)
-            task_instance = task_class(triggers)
+            task_instance = task_class(trigger_list)
+            # EventEngine 在收到匹配 trigger 的事件时调用任务的 run()。
             engine.register_task(task_instance)
-            tasks_by_name[task_name] = task_instance
+            task_by_name[task_name] = task_instance
 
-        trigger_tasks: dict[str, list[TaskMeta]] = {}
-        for trigger, task_name in unique_pairs:
-            trigger_tasks.setdefault(trigger, []).append(tasks_by_name[task_name])
+        trigger_task: dict[str, list[TaskMeta]] = {}
+        for trigger, task_name in unique_pair:
+            trigger_task.setdefault(trigger, []).append(task_by_name[task_name])
 
         with self._task_registry_lock:
+            # 持锁原子切换，避免事件消费者读到新旧配置混合的中间状态。
+            previous_pair = self._task_pair
+            updated_pair = frozenset(seen_pair)
             self._task_engine = engine
             self.task_registry = {
-                trigger: tuple(task_list)
-                for trigger, task_list in trigger_tasks.items()
+                trigger: tuple(task)
+                for trigger, task in trigger_task.items()
             }
-            self._task_pairs = frozenset(seen_pairs)
-        logger.info(
-            f"Loaded {len(unique_pairs)} unique DataAgent trigger/task pairs "
-            f"from {self.task_registry_path}."
-        )
+            self._task_pair = updated_pair
 
-    def _dispatch_registered_tasks(self, event: Event) -> None:
+        added_pair = updated_pair - previous_pair
+        removed_pair = previous_pair - updated_pair
+        if added_pair or removed_pair:
+            for trigger, task_name in sorted(added_pair):
+                logger.info(
+                    f"Updated DataAgent task registry: added task "
+                    f"{task_name!r} for trigger {trigger!r}."
+                )
+            for trigger, task_name in sorted(removed_pair):
+                logger.info(
+                    f"Updated DataAgent task registry: removed task "
+                    f"{task_name!r} for trigger {trigger!r}."
+                )
+        else:
+            logger.info(
+                f"DataAgent task registry unchanged; "
+                f"{len(updated_pair)} task pair(s) loaded from "
+                f"{self.task_registry_path}."
+            )
+
+    def _dispatch_registered_tasks(self, event: EventMeta) -> None:
+        """若事件类型命中任务清单，则交由 EventEngine 执行对应任务。"""
         if not self.status:
             return
+        # 锁内仅检查映射并取得引擎引用，任务运行放在锁外避免阻塞配置重载。
         with self._task_registry_lock:
             if event.event_type not in self.task_registry:
                 return
             engine = self._task_engine
+        # 通过 EventEngine 匹配 trigger 并调用 TaskMeta.run()，随后发布任务结果。
         engine.emit(
             event.event_type,
             event.event_data,
@@ -332,13 +454,14 @@ class DataAgent:
         )
 
     def _poll_task_registry(self) -> None:
+        """后台定期重载任务配置；配置错误时保留最近一次有效映射。"""
         while not self._task_registry_stop.wait(
             _TASK_REGISTRY_POLL_INTERVAL_SECONDS
         ):
             if not self.status:
                 return
             try:
-                self.reload_task_registry()
+                self.reload_task()
             except (OSError, json.JSONDecodeError, TypeError, ValueError):
                 logger.exception(
                     f"Failed to reload DataAgent task registry "
@@ -346,14 +469,17 @@ class DataAgent:
                 )
 
     def start(self) -> None:
-        """启动 Redis Stream 消费和定时任务配置重载。"""
+        """立即加载任务配置，然后启动 Redis 消费和配置重载线程。"""
         if self.status:
             return
 
-        self.reload_task_registry()
+        # 启动前同步加载，保证事件消费者开始工作前任务映射已就绪。
+        self.reload_task()
         try:
+            # RedisEventBus.start() 会启动 Stream 消费者及其路由配置重载线程。
             self.event_bus.start()
             self.status = True
+            # DataAgent 自己的任务配置线程每 600 秒刷新任务映射。
             self._task_registry_stop.clear()
             self._task_registry_thread = threading.Thread(
                 target=self._poll_task_registry,
@@ -362,6 +488,7 @@ class DataAgent:
             )
             self._task_registry_thread.start()
         except Exception:
+            # 部分启动失败时尽力停止已启动线程，恢复未运行状态后继续抛错。
             logger.exception("Failed to start DataAgent workers.")
             if self._task_registry_thread is not None:
                 self._task_registry_stop.set()
@@ -375,35 +502,39 @@ class DataAgent:
             raise
 
     def close(self) -> None:
-        """停止事件消费与配置重载，并关闭所管理的数据库连接。"""
+        """停止事件处理与配置重载线程，再关闭代理管理的数据库连接。"""
+        # 先禁止回调写入，再停止后台工作，避免关闭过程中出现新任务。
         self.status = False
-        cleanup_errors: list[Exception] = []
+        cleanup_error: list[Exception] = []
         self._task_registry_stop.set()
         if self._task_registry_thread is not None:
             self._task_registry_thread.join(timeout=2)
             if self._task_registry_thread.is_alive():
                 error = RuntimeError("DataAgent task registry worker did not stop.")
                 logger.error(str(error))
-                cleanup_errors.append(error)
+                cleanup_error.append(error)
 
+        # 停止 Redis Stream 消费，防止关闭连接后继续接收事件。
         try:
             self.event_bus.stop()
         except Exception as error:
             logger.exception("Failed to stop the DataAgent event consumer.")
-            cleanup_errors.append(error)
+            cleanup_error.append(error)
 
-        closed_databases: set[int] = set()
+        # 同一数据库对象可能以多个键登记，按对象身份确保只关闭一次。
+        closed_database_id: set[int] = set()
         for database in self.mysql_dbs.values():
-            if id(database) not in closed_databases:
+            if id(database) not in closed_database_id:
                 try:
                     database.close()
                 except Exception as error:
                     logger.exception("Failed to close a DataAgent database.")
-                    cleanup_errors.append(error)
-                closed_databases.add(id(database))
-        if cleanup_errors:
+                    cleanup_error.append(error)
+                closed_database_id.add(id(database))
+        if cleanup_error:
+            # 汇总清理错误并保留首个异常作为原因，避免失败被静默忽略。
             raise RuntimeError("DataAgent cleanup completed with errors.") from (
-                cleanup_errors[0]
+                cleanup_error[0]
             )
 
 

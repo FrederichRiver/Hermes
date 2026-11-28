@@ -1,0 +1,31 @@
+version: 1
+description: >
+  供后续生成器应用的显式压力参数模板；当前首版生成器不会自动读取或应用这些场景。
+scenarios:
+  - scenario_id: volatility_2x
+    trigger: unconditional
+    multipliers:
+      volatility: 2.0
+  - scenario_id: volatility_5x
+    trigger: unconditional
+    multipliers:
+      volatility: 5.0
+  - scenario_id: volatility_10x
+    trigger: unconditional
+    multipliers:
+      volatility: 10.0
+  - scenario_id: jump_downside_stress
+    trigger: unconditional
+    multipliers:
+      jump_intensity: 3.0
+      negative_jump_mean: 2.0
+  - scenario_id: liquidity_drought
+    trigger: unconditional
+    multipliers:
+      spread: 5.0
+      volume: 0.3
+  - scenario_id: trading_halt
+    trigger: explicit_schedule
+    multipliers:
+      tradable: 0.0
+      volume: 0.0

@@ -2,7 +2,7 @@
 
 ## 概述
 
-本文定义将原 `data_engine` 模块更名为 `data_agent`，并采用与 `event_engine` 相同的源码目录布局。`data_service.py` 作为 systemd 前台服务入口，创建 Redis Stream 消费者及 `DataAgent`。DataAgent 不依赖 TimeAgent 事件总线；启动后监听注入的 Redis Stream，并每 10 分钟重新读取 `src/data-event.json` 中的 trigger 与 Task 配置。每次收到事件时，DataAgent 将事件类型与已注册 Task 的 trigger 做精确匹配；仅当收到匹配事件时，才在当前进程中调用相应的 `TaskMeta`。DataAgent 不按内部固定间隔定时运行任务；时间类 trigger 由事件源（例如 TimeAgent）按其自身规则发出。任务返回抓取结果，由 EventEngine 包装为 `data.stocklist.finish` 事件并写入 `data` Stream，DataAgent 再将股票列表写入 MySQL 的 `stock_list` 表。DataAgent 也消费新浪财经历史日K完成事件，将经验证的日线记录写入 `stock_daily`。
+本文定义将原 `data_engine` 模块更名为 `data_agent`，并采用与 `event_engine` 相同的源码目录布局。`data_service.py` 作为 systemd 前台服务入口，创建 Redis Stream 消费者及 `DataAgent`。DataAgent 不依赖 TimeAgent 事件总线；启动后监听注入的 Redis Stream，并每 10 分钟重新读取 `src/data-agent-tasks.json` 中的 trigger 与 Task 配置。Redis 路由处理器映射单独存放在 `src/data-event.json`。每次收到事件时，DataAgent 将事件类型与已注册 Task 的 trigger 做精确匹配；仅当收到匹配事件时，才在当前进程中调用相应的 `TaskMeta`。DataAgent 不按内部固定间隔定时运行任务；时间类 trigger 由事件源（例如 TimeAgent）按其自身规则发出。任务返回抓取结果，由 EventEngine 包装为 `data.stocklist.finish` 事件并写入 `data` Stream，DataAgent 再将股票列表写入 MySQL 的 `stock_list` 表。DataAgent 也消费新浪财经历史日K完成事件，将经验证的日线记录写入 `stock_daily`。
 
 任务配对在 DataAgent 内存中去重和管理；Redis Stream 事件分发通过通配处理器将事件交给 DataAgent，由其检查当前 trigger 集合。现有完成事件处理、数据库表操作及数据校验逻辑继续保留。
 
@@ -16,7 +16,7 @@ DataAgent 使用单一布尔属性 `status` 表示运行状态：初始化及停
 2. 服务入口位于 `/opt/application/src/data_service.py`，以前台方式运行，由 systemd 控制生命周期。
 3. 服务通过 `REDIS_URL`、`REDIS_USERNAME` 和 `REDIS_PASSWORD` 连接 Redis；地址缺省为 `redis://localhost:6379/0`，用户名和密码必须由环境提供。
 4. DataAgent 不创建或依赖 TimeAgent 事件总线；仅消费注入的 Redis Stream 事件总线。
-5. DataAgent 启动时读取一次 `src/data-event.json`，之后每 600 秒重读；该周期仅用于刷新注册配置，不用于定时执行 Task。文件使用数组配置 `{ "trigger": "<事件类型>", "task": "<data_agent.tasks 中的类名>" }`；重复的 trigger/Task 配对在内存中去重。文件无法读取或格式非法时记录错误并保留最近一次有效配置。
+5. DataAgent 启动时读取一次 `src/data-agent-tasks.json`，之后每 600 秒重读；该周期仅用于刷新任务注册配置，不用于定时执行 Task。文件使用数组配置 `{ "trigger": "<事件类型>", "task": "<data_agent.tasks 中的类名>" }`；重复的 trigger/Task 配对在内存中去重。文件无法读取或格式非法时记录错误并保留最近一次有效配置。Redis 路由文件 `src/data-event.json` 使用 JSON 对象将事件类型（可包含 `"*"` 通配路由）映射到 DataAgent 注册的 handler key。
 6. 每次收到 Redis 事件，DataAgent 将事件类型与内存中的 trigger/Task 映射精确比较；匹配后通过 `EventEngine` 执行对应任务，不匹配则不运行任务。Task 结果事件通过 EventEngine 模块中的 EventBus 发布。DataAgent 配置的 EventEngine 将其创建的分发事件和任务结果事件均设为 3600 秒后过期。
 7. 所有具体 Task 类名使用 `Task` 前缀，SSE 股票代码任务命名为 `TaskSSEStockCode`。任务结果事件类型在 Task 初始化时传给 `TaskMeta` 并保存在实例的 `event_type` 属性中；事件类型符合三段式格式，但不要求 `task.` 前缀，本任务使用 `data.stocklist.finish`。`run(param: dict[str, Any])` 将抓取结果规范化为 `{"stock_list": [{"code": "...", "name": "...", "publish_date": "..."}], "table_name": "stock_list"}`，把 SSE 字段 `list_date` 改名为 `publish_date` 并返回数据。任务所需的输入字段从 `param` 读取；无用的 Event 参数不传入 `run()`。Task 不依赖 EventEngine，也不自行创建或发布事件；EventEngine 将触发 Event 的 `event_data` 作为参数字典传入任务，并将返回数据包装为实例 `event_type` 对应的事件，写入 `data` Stream。
 8. `TaskMeta` 初始化时接收实例结果事件类型和至少一个字符串触发类型；结果事件类型只需符合 Event 的三段式格式，不要求 `task.` 前缀。进度初始化为 `0`。触发类型通过 `trigger()` 读取，通过 `add_trigger(str)` 增加，通过 `remove_trigger(str)` 删除匹配项；删除不存在的类型时不改变配置。触发器只要求是字符串，不强制校验三段命名格式。进度可在任务运行时或其他时机设置，允许回退；`reset_progress()` 无参数地将进度设为 `0`，`status()` 返回是否正在运行。EventEngine 开始运行任务时不修改进度；任务可在 `run()` 开始时调用 `reset_progress()`，并按自身逻辑更新进度。EventEngine 不强制覆盖成功任务的进度值。
@@ -48,10 +48,10 @@ ORM 表名和主键约定如下：
 ├── data_service.py
 ├── dm.py
 ├── data-event.json
+├── data-agent-tasks.json
 ├── data_agent/
 │   ├── __init__.py
 │   ├── data_agent.py
-│   ├── data-events.json
 │   ├── time-events.json (旧配置文件，DataAgent 不再加载)
 │   ├── constants.py
 │   ├── mysql_meta.py
@@ -118,9 +118,9 @@ WantedBy=multi-user.target
 - Python 3.10+。
 - `event_engine`、`website_agent` 源码与 Redis 客户端 `redis`。
 - ORM 库 `SQLAlchemy` 2.x 和 MySQL 驱动 `PyMySQL`。
-- SSE 抓取任务使用 `event_engine.TaskMeta` 和 `SiteSSE`；具体任务类名以 `Task` 开头。任务初始化时向 `TaskMeta` 传入实例 `event_type` 和非空触发器列表，进度初始化为 `0`。Task 通过 `trigger()` 读取触发列表，通过 `add_trigger()` 和 `remove_trigger()` 修改；触发器仅校验字符串类型，不强制要求特定段数。`run(param: dict[str, Any])` 接收触发事件的业务数据字典，不接收 Event；由 `EventEngine` 登记并调用任务，再将返回结果包装为 Task 实例 `event_type` 的事件。进度可以回退，且由 Task 自行管理，查询运行状态使用 `status()`，重置进度使用 `reset_progress()`。DataAgent 使用 `data-events.json` 配置结果事件处理器，并使用 `src/data-event.json` 定时重载 trigger/Task 配对，不创建 `time` Stream 消费者。
+- SSE 抓取任务使用 `event_engine.TaskMeta` 和 `SiteSSE`；具体任务类名以 `Task` 开头。任务初始化时向 `TaskMeta` 传入实例 `event_type` 和非空触发器列表，进度初始化为 `0`。Task 通过 `trigger()` 读取触发列表，通过 `add_trigger()` 和 `remove_trigger()` 修改；触发器仅校验字符串类型，不强制要求特定段数。`run(param: dict[str, Any])` 接收触发事件的业务数据字典，不接收 Event；由 `EventEngine` 登记并调用任务，再将返回结果包装为 Task 实例 `event_type` 的事件。进度可以回退，且由 Task 自行管理，查询运行状态使用 `status()`，重置进度使用 `reset_progress()`。DataAgent 的 Redis handler 路由配置位于 `src/data-event.json`，trigger/Task 配对配置位于 `src/data-agent-tasks.json`；不创建 `time` Stream 消费者。
 - `SERVER_NAME` 必须符合 `resolve_stock_connection` 现有白名单；默认数据库用户为 `stock`，密码为空，可使用 `MYSQL_USERNAME`、`MYSQL_PASSWORD` 覆盖。
-- 服务通过 `src/data-event.json` 中的配置，将 Redis 事件类型映射到任务；当前 SSE 股票代码任务的 trigger 为 `time.timepoint.01h00m`，任务在 DataAgent 进程内执行并消费其发布的 `data.stocklist.finish` 结果；DataAgent 同时兼容消费旧 SSE 完成事件与新浪历史日K完成事件。
+- Redis 事件类型到 DataAgent handler key 的映射配置在 `src/data-event.json`；当前 SSE 股票代码任务的 trigger 与任务类配对配置在 `src/data-agent-tasks.json`，trigger 为 `time.timepoint.12h00m`。任务在 DataAgent 进程内执行并消费其发布的 `data.stocklist.finish` 结果；DataAgent 同时兼容消费旧 SSE 完成事件与新浪历史日K完成事件。
 
 ## 参考
 

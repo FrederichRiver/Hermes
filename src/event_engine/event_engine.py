@@ -4,9 +4,8 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping
 from typing import Any, Dict, Iterable, Optional
 
-from .event import Event, EventType
-from .event_bus import EventBus, InMemoryEventBus
-from .event_meta import EventMeta
+from .event import EventMeta, EventType
+from .event_bus import RedisEventBus
 from .task import TaskMeta
 
 
@@ -15,9 +14,9 @@ class EventEngine:
 
     def __init__(
         self,
-        bus: Optional[EventBus] = None,
+        bus: RedisEventBus,
         *,
-        event_expiration_seconds: int = Event.DEFAULT_EXPIRATION_SECONDS,
+        event_expiration_seconds: int = EventMeta.DEFAULT_EXPIRATION_SECONDS,
     ) -> None:
         if (
             isinstance(event_expiration_seconds, bool)
@@ -27,9 +26,9 @@ class EventEngine:
             raise ValueError(
                 "event_expiration_seconds must be a non-negative integer."
             )
-        self.bus = bus or InMemoryEventBus(stream_name="event")
+        self.bus = bus
         self.event_expiration_seconds = event_expiration_seconds
-        self.handlers: Dict[str, list[Callable[[Event], None]]] = defaultdict(list)
+        self.handlers: Dict[str, list[Callable[[EventMeta], None]]] = defaultdict(list)
         self._tasks: list[TaskMeta] = []
         self.running = False
 
@@ -46,11 +45,11 @@ class EventEngine:
         if task in self._tasks:
             self._tasks.remove(task)
 
-    def register(self, event_type: str | EventType, handler: Callable[[Event], None]) -> None:
+    def register(self, event_type: str | EventType, handler: Callable[[EventMeta], None]) -> None:
         name = event_type.name if isinstance(event_type, EventType) else str(event_type)
         self.handlers[name].append(handler)
 
-    def unregister(self, event_type: str | EventType, handler: Callable[[Event], None]) -> None:
+    def unregister(self, event_type: str | EventType, handler: Callable[[EventMeta], None]) -> None:
         name = event_type.name if isinstance(event_type, EventType) else str(event_type)
         handlers = self.handlers.get(name, [])
         if handler in handlers:
@@ -64,11 +63,11 @@ class EventEngine:
         source: str = "event_engine",
         priority: int = 5,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> Event:
-        # Normalize event_type to string for the Event factory
+    ) -> EventMeta:
+        # Normalize event_type to string for the EventMeta factory
         et = event_type.name if isinstance(event_type, EventType) else str(event_type)
-        # Create Event using the canonical factory (Event.create)
-        event = Event.create(
+        # Create EventMeta using the canonical factory (EventMeta.create)
+        event = EventMeta.create(
             event_type=et,
             source=source,
             event_data=event_data or {},
@@ -93,7 +92,7 @@ class EventEngine:
                     raise TypeError("Task.run() must return a dictionary.")
             finally:
                 task._end_run()
-            result_event = Event.create(
+            result_event = EventMeta.create(
                 event_type=task.event_type,
                 source=type(task).__name__,
                 event_data=result_data,
@@ -111,7 +110,7 @@ class EventEngine:
         source: str = "event_engine",
         priority: int = 5,
         metadata: Optional[Dict[str, Any]] = None,
-    ) -> Event:
+    ) -> EventMeta:
         event = self.emit(
             event_type,
             event_data,
@@ -131,7 +130,7 @@ class EventEngine:
         """Append fields to a Redis Stream through the configured event bus."""
         return self.bus.xadd(stream_name, fields)
 
-    def enqueue(self, queue_name: str, event: Event) -> None:
+    def enqueue(self, queue_name: str, event: EventMeta) -> None:
         """Add an event to a durable queue through the configured event bus."""
         self.bus.enqueue(queue_name, event)
 
@@ -149,4 +148,4 @@ class EventEngine:
         return f"EventEngine(running={self.running}, handlers={len(self.handlers)})"
 
 
-__all__ = ["Event", "EventEngine", "EventMeta", "EventBus"]
+__all__ = ["EventMeta", "EventEngine", "RedisEventBus"]
