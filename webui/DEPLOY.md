@@ -23,7 +23,7 @@ backend/
 │   └── wsgi.py
 ├── apps/
 │   └── core/               # 核心业务应用
-│       ├── models.py       # 7 个数据模型
+│       ├── models.py       # 8 个数据模型
 │       ├── serializers.py  # DRF 序列化器
 │       ├── views.py        # API 视图
 │       ├── urls.py         # API 路由
@@ -75,8 +75,13 @@ FLUSH PRIVILEGES;
 
 ```bash
 cd backend
-python manage.py migrate
+python manage.py migrate --run-syncdb
 ```
+
+`core` 当前为未迁移应用，`--run-syncdb` 用于创建应用模型对应的数据表。
+工作区九个页面还需要在 Django Admin 的“工作区数据集”中维护 `WorkspaceDataset`
+记录；每条记录的 `key` 和 `payload` 结构见
+[`docs/QTS-SDD/SDD-WebUI.md`](../docs/QTS-SDD/SDD-WebUI.md)。工作区接口缺少必需数据集时会返回 404，不会用静态样例数据代替。
 
 ### 4. 创建管理员账户（可选）
 
@@ -175,6 +180,7 @@ server {
 | `/api/v1/netvalue/` | GET | 净值曲线 | 净值图表 |
 | `/api/v1/accounts/` | GET | 账户列表 | - |
 | `/api/v1/logs/` | GET | 系统日志 | - |
+| `/api/v1/workspace/` | GET | 九个页面的数据库工作区数据 | 全部页面 |
 
 ---
 
@@ -220,6 +226,7 @@ Django REST API → Fetch → JSON → JS 渲染 → DOM 更新
 | `RiskMetric` | 风控监控 | RiskAgent |
 | `NetValuePoint` | 净值曲线 | BacktestAgent |
 | `SystemLog` | 日志中心 | EventEngine / Scheduler |
+| `WorkspaceDataset` | 指数、策略、回测、数据源、风控规则、设置等 UI 数据域 | 对应页面数据生产方 |
 
 ---
 

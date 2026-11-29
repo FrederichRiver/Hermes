@@ -1,54 +1,522 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Hermes Quant Trading</title>
-    {% load static %}
-    <link rel="stylesheet" href="{% static 'css/hermes.css' %}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermes · 量化交易终端</title>
+{% load static %}
+<link rel="stylesheet" href="{% static 'css/hermes.css' %}">
 </head>
 <body>
-    <div class="app">
-        <!-- 侧边导航 -->
-        {% include 'includes/sidebar.html' %}
-        <!-- 主内容区 -->
-        <div class="main">
-            <!-- 顶部栏 -->
-            {% include 'includes/header.html' %}
+<div class="app">
 
-            <!-- Dashboard 内容 -->
-            <main class="content" id="content">
-                <!-- Module: 统计卡片 (Stat Cards) -->
-                <section class="module" data-module="stat-cards" id="module-stat-cards">
-                    {% include 'includes/stat_cards.html' %}
-                </section>
-
-                <!-- Module: 图表 + 行情 (Charts & Market Quotes) -->
-                <section class="module" data-module="charts-market" id="module-charts-market">
-                <div class="grid-row">
-                    {% include 'includes/netvalue_chart.html' %}
-                    {% include 'includes/market_quotes.html' %}
-                </div>
-                </section>
-
-                <!-- Module: 持仓表格 (Positions) -->
-                <section class="module" data-module="positions" id="module-positions">
-                    {% include 'includes/positions.html' %}
-                </section>
-
-                <!-- Module: 信号 + 风控 (Signals & Risk) -->
-                <section class="module" data-module="signals-risk" id="module-signals-risk">
-                <div class="grid-row">
-                    {% include 'includes/signals.html' %}
-                    {% include 'includes/risk.html' %}
-                </div>
-                </section>
-            </main>
-        </div>
+  <!-- ===== 侧边栏 ===== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">H</div>
+      <div class="brand-txt"><b>HERMES</b><span>Quant Terminal</span></div>
     </div>
-    <script src="{% static 'js/hermes.js' %}"></script>
+    <nav class="nav">
+      <div class="nav-group">
+        <div class="nav-label">工作台</div>
+        <a class="nav-item active" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>交易总览</span>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+          <span>行情监控</span>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="7" cy="6" r="2" fill="#0e1526"/><circle cx="15" cy="12" r="2" fill="#0e1526"/></svg>
+          <span>持仓管理</span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">策略与分析</div>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14l3-4 3 3 4-6"/></svg>
+          <span>策略中心</span>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <span>回测系统</span>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></svg>
+          <span>数据中心</span>
+        </a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">风控与系统</div>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>风控监控</span>
+          <i class="live-dot"></i>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+          <span>系统日志</span>
+        </a>
+        <a class="nav-item" data-nav>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21h-4v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H3v-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3V3h4v.1a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1H21v4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          <span>系统设置</span>
+        </a>
+      </div>
+    </nav>
+    <div class="side-foot">
+      <div class="acct">
+        <div class="acct-avatar">主</div>
+        <div class="acct-info"><b>—</b><span>—</span></div>
+        <span class="chev">⌄</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== 主区 ===== -->
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb"><span>工作台</span><span class="sep">/</span><b>交易总览</b></div>
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <span>搜索标的 / 策略</span><span class="kbd">⌘ K</span>
+      </div>
+      <div class="mkt">
+        <div class="mkt-pill"><i></i><span>A股</span></div>
+        <div class="mkt-pill"><i></i><span>港股</span></div>
+        <div class="mkt-pill"><i></i><span>美股</span></div>
+      </div>
+      <div class="top-div"></div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="icon-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><i class="noti-dot"></i></div>
+      <div class="sys-ok"><i></i>等待数据</div>
+    </header>
+
+    <main class="content">
+      <!-- ==================== 页面：交易总览 ==================== -->
+      <div class="page active" data-page="dashboard">
+      <div class="page-head">
+        <div>
+          <h1>交易总览</h1>
+          <p id="today">数据每 30 秒自动刷新</p>
+        </div>
+        <div class="head-actions">
+          <div class="seg" id="rangeTop"><button class="active">实时</button><button>今日</button><button>本周</button></div>
+          <div class="btn" id="refreshBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>刷新</div>
+          <div class="btn primary">+ 新建策略</div>
+        </div>
+      </div>
+
+      <!-- 统计卡片 -->
+      <section class="stats">
+        <div class="panel stat">
+          <div class="stat-top"><span class="stat-label">总资产</span><div class="stat-ic c1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg></div></div>
+          <div class="stat-val">—</div>
+          <div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div><svg class="spark" data-spark="c1"></svg></div>
+        </div>
+        <div class="panel stat">
+          <div class="stat-top"><span class="stat-label">可用资金</span><div class="stat-ic c2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h18v12H3zM3 11h18M7 15h4"/></svg></div></div>
+          <div class="stat-val">—</div>
+          <div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div><svg class="spark" data-spark="c2"></svg></div>
+        </div>
+        <div class="panel stat">
+          <div class="stat-top"><span class="stat-label">持仓盈亏</span><div class="stat-ic c3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v-4h-4"/></svg></div></div>
+          <div class="stat-val">—</div>
+          <div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div><svg class="spark" data-spark="c3"></svg></div>
+        </div>
+        <div class="panel stat">
+          <div class="stat-top"><span class="stat-label">资金利用率</span><div class="stat-ic c4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></div></div>
+          <div class="stat-val">—</div>
+          <div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div><svg class="spark" data-spark="c4"></svg></div>
+        </div>
+      </section>
+
+      <!-- 净值曲线 + 自选行情 -->
+      <section class="row row-main">
+        <div class="panel">
+          <div class="p-head">
+            <div><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></span>净值曲线</div><div class="p-sub">策略净值 vs 沪深300 基准 · 日内</div></div>
+            <div class="range-tabs" id="nvRange"><button class="active">1D</button><button>1W</button><button>1M</button><button>1Y</button></div>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-legend">
+              <span><i style="background:var(--accent)"></i>策略净值 <b class="mono up" style="font-size:11px">—</b></span>
+              <span><i style="background:#4a5a78"></i>沪深300 <b class="mono" style="font-size:11px;color:var(--text-2)">—</b></span>
+            </div>
+            <svg class="nv-chart" id="nvChart" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="nv-stats">
+            <div class="nv-stat"><span>累计收益</span><b class="r">—</b></div>
+            <div class="nv-stat"><span>年化收益</span><b class="r">—</b></div>
+            <div class="nv-stat"><span>夏普比率</span><b>—</b></div>
+            <div class="nv-stat"><span>最大回撤</span><b class="down">—</b></div>
+            <div class="nv-stat"><span>胜率</span><b>—</b></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>自选行情</div><span class="quote-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+          <div class="quotes"><div class="empty-state">暂无自选行情数据</div></div>
+        </div>
+      </section>
+
+      <!-- 持仓 -->
+      <section class="panel" style="margin-bottom:16px">
+        <div class="p-head">
+          <div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="7" cy="6" r="2" fill="#111a2c"/><circle cx="15" cy="12" r="2" fill="#111a2c"/></svg></span>当前持仓 <span class="position-count" style="font-size:11px;color:var(--text-3);font-weight:400">—</span></div>
+          <div style="display:flex;gap:8px"><div class="btn" style="height:28px">全部账户 ⌄</div></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>代码</th><th>名称</th><th class="r">持仓</th><th class="r">均价</th><th class="r">现价</th><th class="r">浮动盈亏</th><th class="r">市值</th><th class="r">权重</th></tr></thead>
+            <tbody><tr><td colspan="8" class="empty-state">暂无持仓数据</td></tr></tbody>
+          </table>
+        </div>
+        <div class="t-foot"><span class="position-updated">—</span><span class="link">查看全部持仓 →</span></div>
+      </section>
+
+      <!-- 信号 + 风控 -->
+      <section class="row row-bot">
+        <div class="panel">
+          <div class="signals"><div class="empty-state">暂无交易信号</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="risk-body">
+            <div class="score-row"><div class="gauge"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="4"/><circle class="dashboard-risk-gauge" cx="21" cy="21" r="15.9" fill="none" stroke="var(--down)" stroke-width="4" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="gauge-val"><b>—</b><span>综合评分</span></div></div><div class="score-info"><b>—</b><p>—</p><div class="mini-tags">—</div></div></div>
+            <div class="risk-metric-list"><div class="empty-state">暂无风控指标</div></div>
+          </div>
+        </div>
+      </section>
+      </div><!-- /page dashboard -->
+
+      <!-- ==================== 页面：行情监控 ==================== -->
+      <div class="page" data-page="market">
+        <div class="page-head">
+          <div><h1>行情监控</h1><p>实时市场行情 · 指数 / 板块 / 自选标的</p></div>
+          <div class="head-actions">
+            <div class="seg" id="mktSeg"><button class="active">沪深</button><button>港股</button><button>美股</button></div>
+            <div class="btn" id="refreshBtn2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>刷新</div>
+          </div>
+        </div>
+
+        <section class="idx-grid"><div class="empty-state">暂无指数行情数据</div></section>
+
+        <section class="row row-main">
+          <div class="panel">
+            <div class="p-head"><div><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>指数行情 · 分时</div><div class="p-sub">—</div></div><div class="range-tabs" id="mktChartRange"><button class="active">分时</button><button>5日</button><button>日K</button><button>周K</button></div></div>
+            <div class="chart-wrap">
+              <div class="chart-legend"><span><i style="background:var(--accent)"></i>价格</span><span><i style="background:#6d7cff"></i>均价线</span><span style="margin-left:auto">昨收 —</span></div>
+              <svg class="nv-chart" id="mktChart" preserveAspectRatio="none"></svg>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>市场宽度</div><span class="breadth-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+            <div class="breadth">
+              <div class="breadth-top"><span style="font-size:12px;color:var(--text-2)">涨跌分布</span><b>—</b></div>
+              <div class="breadth-bar"></div>
+              <div class="breadth-legend"><span>暂无数据</span></div>
+            </div>
+            <div class="p-head" style="border-top:1px solid var(--border-soft)"><div class="p-title" style="font-size:12px">行业板块涨跌</div><span class="sector-count" style="font-size:10px;color:var(--text-3)">—</span></div>
+            <div class="sector-list"><div class="empty-state">暂无板块数据</div></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>自选行情明细</div><div style="display:flex;gap:8px"><div class="btn" style="height:28px">涨跌排序 ⌄</div><div class="btn" style="height:28px">+ 添加自选</div></div></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>代码</th><th>名称</th><th class="r">最新价</th><th class="r">涨跌额</th><th class="r">涨跌幅</th><th class="r">成交量</th><th class="r">成交额</th><th class="r">换手率</th><th class="r">振幅</th><th style="text-align:center">走势</th></tr></thead>
+            <tbody><tr><td colspan="10" class="empty-state">暂无自选行情数据</td></tr></tbody>
+          </table></div>
+          <div class="t-foot"><span class="market-updated">—</span><span class="link">管理自选 →</span></div>
+        </section>
+      </div><!-- /page market -->
+
+      <!-- ==================== 页面：持仓管理 ==================== -->
+      <div class="page" data-page="positions">
+        <div class="page-head">
+          <div><h1>持仓管理</h1><p class="positions-description">—</p></div>
+          <div class="head-actions"><div class="btn" style="height:34px">全部账户 ⌄</div><div class="btn primary">+ 手动建仓</div></div>
+        </div>
+
+        <section class="stats">
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">持仓总市值</span><div class="stat-ic c1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">浮动盈亏</span><div class="stat-ic c3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">今日盈亏</span><div class="stat-ic c4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M2 12h20"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">持仓集中度</span><div class="stat-ic c2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+        </section>
+
+        <section class="row row-main">
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 9 9h-9z"/></svg></span>资产配置</div><span style="font-size:11px;color:var(--text-3)">按市值权重</span></div>
+            <div class="donut-wrap">
+              <svg class="donut" width="150" height="150" viewBox="0 0 42 42" id="allocDonut"></svg>
+              <div class="donut-legend">
+              </div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>持仓盈亏分布</div><span style="font-size:11px;color:var(--text-3)">浮点盈亏 / 标的</span></div>
+            <div style="padding:18px">
+              <div class="position-distribution"><div class="empty-state">暂无持仓盈亏数据</div></div>
+              <div class="distribution-summary" style="display:flex;gap:16px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border-soft);font-size:11px;color:var(--text-3)"><span>盈利标的 <b class="up mono">—</b></span><span>亏损标的 <b class="down mono">—</b></span><span>盈亏比 <b class="mono" style="color:var(--text-1)">—</b></span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></span>持仓明细</div><span class="position-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>代码</th><th>名称</th><th class="r">持仓量</th><th class="r">成本价</th><th class="r">现价</th><th class="r">市值</th><th class="r">浮动盈亏</th><th class="r">收益率</th><th class="r">权重</th><th class="r">操作</th></tr></thead>
+            <tbody><tr><td colspan="10" class="empty-state">暂无持仓数据</td></tr></tbody>
+          </table></div>
+          <div class="t-foot"><span class="position-updated">—</span><span class="link">导出持仓明细 →</span></div>
+        </section>
+      </div><!-- /page positions -->
+
+      <!-- ==================== 页面：策略中心 ==================== -->
+      <div class="page" data-page="strategy">
+        <div class="page-head">
+          <div><h1>策略中心</h1><p>策略运行监控 · 绩效表现 · 启停管理</p></div>
+          <div class="head-actions"><div class="seg" id="stratSeg"><button class="active">全部</button><button>运行中</button><button>已暂停</button></div><div class="btn primary">+ 新建策略</div></div>
+        </div>
+
+        <section class="stats">
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">运行中策略</span><div class="stat-ic c1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3l14 9-14 9V3z"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">今日信号</span><div class="stat-ic c2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">策略累计收益</span><div class="stat-ic c3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">平均夏普</span><div class="stat-ic c4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div><div class="stat-note">—</div></div></div></div>
+        </section>
+
+        <section class="strat-grid"><div class="empty-state">暂无策略数据</div></section>
+      </div><!-- /page strategy -->
+
+      <!-- ==================== 页面：回测系统 ==================== -->
+      <div class="page" data-page="backtest">
+        <div class="page-head">
+          <div><h1>回测系统</h1><p>策略历史回测 · 绩效归因 · 参数优化</p></div>
+          <div class="head-actions"><div class="btn" id="runBacktest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3l14 9-14 9V3z"/></svg>运行回测</div></div>
+        </div>
+
+        <section class="bt-layout">
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>回测配置</div></div>
+            <div class="form-body">
+              <div class="form-row"><label class="form-label">策略</label><select class="form-select"><option value="">—</option></select></div>
+              <div class="form-row"><label class="form-label">标的池</label><select class="form-select"><option value="">—</option></select></div>
+              <div class="form-2">
+                <div class="form-row"><label class="form-label">开始日期</label><input class="form-input" value=""></div>
+                <div class="form-row"><label class="form-label">结束日期</label><input class="form-input" value=""></div>
+              </div>
+              <div class="form-2">
+                <div class="form-row"><label class="form-label">初始资金</label><input class="form-input" value=""></div>
+                <div class="form-row"><label class="form-label">基准指数</label><select class="form-select"><option value="">—</option></select></div>
+              </div>
+              <div class="form-2">
+                <div class="form-row"><label class="form-label">手续费 ‰</label><input class="form-input" value=""></div>
+                <div class="form-row"><label class="form-label">滑点 ‰</label><input class="form-input" value=""></div>
+              </div>
+              <div class="form-row"><label class="form-label">再平衡频率</label><select class="form-select"><option value="">—</option></select></div>
+              <div class="btn primary" style="width:100%;justify-content:center;margin-top:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3l14 9-14 9V3z"/></svg>开始回测</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="metric-grid">
+              <div class="panel metric-box"><span>累计收益</span><b>—</b></div>
+              <div class="panel metric-box"><span>年化收益</span><b>—</b></div>
+              <div class="panel metric-box"><span>夏普比率</span><b>—</b></div>
+              <div class="panel metric-box"><span>最大回撤</span><b>—</b></div>
+              <div class="panel metric-box"><span>胜率</span><b>—</b></div>
+              <div class="panel metric-box"><span>交易次数</span><b>—</b></div>
+            </div>
+            <div class="panel" style="margin-bottom:16px">
+              <div class="p-head"><div><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 17l6-6 4 4 8-8"/></svg></span>净值曲线 · 回测结果</div><div class="p-sub backtest-subtext">—</div></div><div class="range-tabs" id="btRange"><button class="active">净值</button><button>回撤</button><button>收益分布</button></div></div>
+              <div class="chart-wrap">
+                <div class="chart-legend"><span><i style="background:var(--accent)"></i>策略净值 <b class="mono up" style="font-size:11px">—</b></span><span><i style="background:#4a5a78"></i>沪深300 <b class="mono" style="font-size:11px;color:var(--text-2)">—</b></span></div>
+                <svg class="nv-chart" id="btChart" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></span>最近交易明细</div><span class="backtest-trade-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+              <div class="table-wrap"><table>
+                <thead><tr><th>日期</th><th>代码</th><th>名称</th><th>方向</th><th class="r">成交价</th><th class="r">数量</th><th class="r">金额</th><th class="r">手续费</th><th class="r">盈亏</th></tr></thead>
+                <tbody><tr><td colspan="9" class="empty-state">暂无回测成交数据</td></tr></tbody>
+              </table></div>
+            </div>
+          </div>
+        </section>
+      </div><!-- /page backtest -->
+
+      <!-- ==================== 页面：数据中心 ==================== -->
+      <div class="page" data-page="data">
+        <div class="page-head">
+          <div><h1>数据中心</h1><p>数据源接入 · 同步任务 · 数据质量监控</p></div>
+          <div class="head-actions"><div class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/></svg>全量同步</div><div class="btn primary">+ 添加数据源</div></div>
+        </div>
+
+        <section class="ds-grid">
+          <div class="panel ds-card"><div class="ds-ic a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><div><b>—</b><span>覆盖标的数</span></div></div>
+          <div class="panel ds-card"><div class="ds-ic b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 4v16"/></svg></div><div><b>—</b><span>历史 K 线条数</span></div></div>
+          <div class="panel ds-card"><div class="ds-ic c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6L9 17l-5-5"/></svg></div><div><b>—</b><span>数据完整度</span></div></div>
+          <div class="panel ds-card"><div class="ds-ic d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><b>—</b><span>平均同步延迟</span></div></div>
+        </section>
+
+        <section class="row row-main">
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/></svg></span>数据源状态</div><span class="data-source-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>数据源</th><th>类型</th><th>状态</th><th class="r">延迟</th><th>最后同步</th><th class="r">操作</th></tr></thead>
+              <tbody><tr><td colspan="6" class="empty-state">暂无数据源数据</td></tr></tbody>
+            </table></div>
+          </div>
+          <div class="panel">
+            <div class="p-head"><div class="p-title">同步任务队列</div><span class="sync-task-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+            <div class="sync-task-list" style="padding:16px 18px"><div class="empty-state">暂无同步任务</div></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>数据质量监控</div><span class="data-quality-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>检查项</th><th>范围</th><th class="r">检查样本</th><th class="r">异常数</th><th class="r">通过率</th><th>结果</th><th class="r">检查时间</th></tr></thead>
+            <tbody><tr><td colspan="7" class="empty-state">暂无数据质量检查结果</td></tr></tbody>
+          </table></div>
+        </section>
+      </div><!-- /page data -->
+
+      <!-- ==================== 页面：风控监控 ==================== -->
+      <div class="page" data-page="risk">
+        <div class="page-head">
+          <div><h1>风控监控</h1><p>RiskAgent 实时风控 · 限额管理 · 风险事件</p></div>
+          <div class="head-actions"><div class="seg" id="riskSeg"><button class="active">实时</button><button>今日</button><button>本周</button></div><div class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>风控规则</div></div>
+        </div>
+
+        <section class="panel" style="margin-bottom:16px">
+          <div class="risk-hero">
+            <div class="gauge-big">
+              <svg width="170" height="170"><circle cx="85" cy="85" r="70" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="12"/><circle cx="85" cy="85" r="70" fill="none" stroke="var(--down)" stroke-width="12" stroke-linecap="round" stroke-dasharray="440" stroke-dashoffset="440"/></svg>
+              <div class="gv"><b>—</b><span>综合风控评分</span></div>
+            </div>
+            <div class="risk-hero-info">
+              <h3 class="risk-status-text">风控数据等待加载</h3>
+              <p class="risk-description">—</p>
+              <div style="display:flex;gap:10px;margin-top:14px"><span class="tag dot-ok" style="background:var(--down-bg)"><b class="risk-normal-count">—</b> 项正常</span><span class="tag dot-warn"><b class="risk-warning-count">—</b> 项预警</span><span class="tag" style="background:rgba(255,255,255,.05);color:var(--text-3)"><b class="risk-danger-count">—</b> 项超限</span></div>
+            </div>
+            <div class="risk-stats" style="margin:0;flex:1;display:grid">
+              <div class="panel risk-stat"><b class="up">—</b><span>今日拦截</span></div>
+              <div class="panel risk-stat"><b style="color:var(--warn)">—</b><span>活跃预警</span></div>
+              <div class="panel risk-stat"><b class="down">—</b><span>单日回撤</span></div>
+              <div class="panel risk-stat"><b>—</b><span>总仓比例</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="row row-main">
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>风险指标明细</div><span style="font-size:10px;color:var(--text-3)">数据库数据</span></div>
+            <div class="risk-metric-list" style="padding:18px"><div class="empty-state">暂无风险指标</div></div>
+          </div>
+          <div class="panel">
+            <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>风控事件</div><span class="risk-event-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+            <div class="signals"><div class="empty-state">暂无风控事件</div></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 4v16"/></svg></span>风控规则</div><span class="risk-rule-count" style="font-size:11px;color:var(--text-3)">—</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>规则名称</th><th>类型</th><th>阈值</th><th>触发动作</th><th>状态</th><th class="r">今日触发</th></tr></thead>
+            <tbody><tr><td colspan="6" class="empty-state">暂无风控规则</td></tr></tbody>
+          </table></div>
+        </section>
+      </div><!-- /page risk -->
+
+      <!-- ==================== 页面：系统日志 ==================== -->
+      <div class="page" data-page="logs">
+        <div class="page-head">
+          <div><h1>系统日志</h1><p>交易事件 · 策略运行 · 系统诊断</p></div>
+          <div class="head-actions"><div class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出日志</div><div class="btn">清空筛选</div></div>
+        </div>
+
+        <section class="stats">
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">今日日志总数</span><div class="stat-ic c1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div></div><div class="stat-val">—</div><div class="stat-bot"><div><div class="chg neutral">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">INFO 信息</span><div class="stat-ic c2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></div></div><div class="stat-val" style="color:var(--accent)">—</div><div class="stat-bot"><div><div class="chg neutral">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">WARN 警告</span><div class="stat-ic c4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></div></div><div class="stat-val" style="color:var(--warn)">—</div><div class="stat-bot"><div><div class="chg neutral">—</div></div></div></div>
+          <div class="panel stat"><div class="stat-top"><span class="stat-label">ERROR 错误</span><div class="stat-ic c3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg></div></div><div class="stat-val up">—</div><div class="stat-bot"><div><div class="chg up">—</div></div></div></div>
+        </section>
+
+        <section class="panel">
+          <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></span>日志流</div><span style="font-size:11px;color:var(--text-3)">每 30 秒刷新</span></div>
+          <div class="log-filter">
+            <div class="seg" id="logLevel"><button class="active">全部</button><button>INFO</button><button>WARN</button><button>ERROR</button><button>DEBUG</button></div>
+            <select class="form-select" style="width:150px"><option value="">全部模块</option></select>
+            <input class="form-input" placeholder="搜索日志内容…" style="width:200px">
+            <span class="log-count" style="margin-left:auto;font-size:11px;color:var(--text-3)">—</span>
+          </div>
+          <div class="table-wrap"><table class="log-table">
+            <thead><tr><th style="width:90px">时间</th><th style="width:80px">级别</th><th style="width:130px">模块</th><th>消息</th><th style="width:100px">错误码</th></tr></thead>
+            <tbody><tr><td colspan="5" class="empty-state">暂无日志数据</td></tr></tbody>
+          </table></div>
+          <div class="t-foot"><span>日志按筛选条件展示</span><span class="link">加载更多 →</span></div>
+        </section>
+      </div><!-- /page logs -->
+
+      <!-- ==================== 页面：系统设置 ==================== -->
+      <div class="page" data-page="settings">
+        <div class="page-head">
+          <div><h1>系统设置</h1><p>账户 · 交易 · 通知 · 风控 · API 配置</p></div>
+          <div class="head-actions"><div class="btn">恢复默认</div><div class="btn primary" id="saveSettings">保存设置</div></div>
+        </div>
+
+        <section class="set-layout">
+          <div class="panel set-nav">
+            <div class="set-nav-item active" data-set="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>账户设置</div>
+            <div class="set-nav-item" data-set="trade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l18 18M8 8l-5 4 5 4M16 16l5-4-5-4"/></svg>交易参数</div>
+            <div class="set-nav-item" data-set="notify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>通知设置</div>
+            <div class="set-nav-item" data-set="risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>风控参数</div>
+            <div class="set-nav-item" data-set="api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/></svg>API 与数据源</div>
+          </div>
+
+          <div>
+            <div class="panel" style="margin-bottom:16px">
+              <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>账户基本信息</div></div>
+              <div class="set-body">
+                <div class="set-section">
+                  <h3>账户资料</h3><p>管理交易账户的基本信息</p>
+                  <div class="set-field"><div class="set-field-info"><b>账户名称</b><span>显示在系统各处的主账户标识</span></div><div class="set-field-ctrl"><input class="form-input" value=""></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>默认策略</b><span>新建交易时默认使用的策略</span></div><div class="set-field-ctrl"><select class="form-select"><option value="">—</option></select></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>基准指数</b><span>用于绩效对比的基准</span></div><div class="set-field-ctrl"><select class="form-select"><option value="">—</option></select></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>时区</b><span>系统时间与交易时段显示</span></div><div class="set-field-ctrl"><select class="form-select"><option value="">—</option></select></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="p-head"><div class="p-title"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>交易与通知偏好</div></div>
+              <div class="set-body">
+                <div class="set-section">
+                  <h3>交易偏好</h3><p>控制下单与成交的相关行为</p>
+                  <div class="set-field"><div class="set-field-info"><b>模拟交易模式</b><span>开启后所有订单仅模拟，不发送真实交易</span></div><div class="set-field-ctrl"><div class="switch" data-switch></div></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>下单二次确认</b><span>每笔订单执行前弹出确认对话框</span></div><div class="set-field-ctrl"><div class="switch" data-switch></div></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>默认手续费率</b><span>回测与模拟交易使用的佣金比例</span></div><div class="set-field-ctrl"><input class="form-input" value=""></div></div>
+                </div>
+                <div class="set-section">
+                  <h3>通知设置</h3><p>选择需要接收的实时提醒</p>
+                  <div class="set-field"><div class="set-field-info"><b>交易信号推送</b><span>策略触发买卖信号时推送通知</span></div><div class="set-field-ctrl"><div class="switch" data-switch></div></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>风控预警提醒</b><span>风险指标接近阈值时立即提醒</span></div><div class="set-field-ctrl"><div class="switch" data-switch></div></div></div>
+                  <div class="set-field"><div class="set-field-info"><b>每日收盘报告</b><span>每个交易日收盘后发送收益汇总</span></div><div class="set-field-ctrl"><div class="switch" data-switch></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div><!-- /page settings -->
+
+    </main>
+  </div>
+</div>
+
+<script src="{% static 'js/hermes.js' %}"></script>
 </body>
 </html>

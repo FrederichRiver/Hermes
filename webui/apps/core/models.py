@@ -201,3 +201,48 @@ class StockInfo(models.Model):
 
     def __str__(self):
         return f"{self.code} {self.name}"
+
+
+class WorkspaceDataset(models.Model):
+    """Store structured UI datasets until their domain tables are introduced."""
+
+    DATASET_KEYS = [
+        ('dashboard_sparklines', '统计卡片迷你趋势'),
+        ('net_value_ranges', '分时段净值曲线'),
+        ('net_value_summary', '净值绩效摘要'),
+        ('position_summary', '持仓汇总'),
+        ('asset_allocation', '资产配置'),
+        ('risk_summary', '风控摘要'),
+        ('risk_events', '风控事件'),
+        ('risk_rules', '风控规则'),
+        ('market_indices', '市场指数'),
+        ('market_chart_points', '指数分时数据'),
+        ('market_quote_details', '行情扩展明细'),
+        ('market_breadth', '市场宽度'),
+        ('market_sectors', '行业板块'),
+        ('strategy_summary', '策略汇总'),
+        ('strategy_list', '策略列表'),
+        ('backtest_config', '回测配置'),
+        ('backtest_summary', '回测绩效摘要'),
+        ('backtest_net_value_points', '回测净值数据'),
+        ('backtest_trades', '回测成交明细'),
+        ('data_summary', '数据资产汇总'),
+        ('data_sources', '数据源'),
+        ('sync_tasks', '同步任务'),
+        ('data_quality_checks', '数据质量检查'),
+        ('log_summary', '日志汇总'),
+        ('system_settings', '系统设置'),
+    ]
+
+    key = models.CharField('数据变量名', max_length=64, choices=DATASET_KEYS, unique=True)
+    payload = models.JSONField('数据内容')
+    updated_at = models.DateTimeField('更新时间', auto_now=True)
+
+    class Meta:
+        db_table = 'workspace_datasets'
+        verbose_name = '工作区数据集'
+        verbose_name_plural = '工作区数据集'
+
+    def __str__(self):
+        """Return the dataset variable name."""
+        return self.key

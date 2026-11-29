@@ -28,4 +28,7 @@ urlpatterns = [
 
     # 账户
     path('accounts/', views.AccountListAPI.as_view(), name='account-list'),
+
+    # 全部 WebUI 页面数据
+    path('workspace/', views.WorkspaceDataAPI.as_view(), name='workspace-data'),
 ]

@@ -2,7 +2,25 @@
 Django Admin 注册 —— 便于在 Django Admin 后台管理数据
 """
 from django.contrib import admin
-from .models import Account, Position, MarketQuote, TradingSignal, RiskMetric, NetValuePoint, SystemLog
+from .models import (
+    Account,
+    MarketQuote,
+    NetValuePoint,
+    Position,
+    RiskMetric,
+    SystemLog,
+    TradingSignal,
+    WorkspaceDataset,
+)
+
+
+@admin.register(WorkspaceDataset)
+class WorkspaceDatasetAdmin(admin.ModelAdmin):
+    """Expose workspace JSON datasets to authorized administrators."""
+
+    list_display = ['key', 'updated_at']
+    list_filter = ['key']
+    search_fields = ['key']
 
 
 @admin.register(Account)

@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-SRC="/mnt/Frankfort/ftp/upload/webui/"
+SRC="/mnt/Milano/ftp/upload/webui/"
 DST="/opt/www"
 OWNER="www-data:www-data"
 
