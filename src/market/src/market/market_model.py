@@ -1,5 +1,7 @@
+"""market_model 模块：实现 market_model 相关的业务功能、数据处理与公共接口。"""
 # MarketModel 市场模型基础实现
 class MarketModel:
+    """MarketModel 类：封装相关状态、行为及生命周期。"""
     def subscribe_market_data(self, symbols, callback):
         """订阅行情推送"""
         pass

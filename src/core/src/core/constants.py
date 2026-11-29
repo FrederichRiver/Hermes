@@ -1,11 +1,13 @@
 """
 Constants - 系统常量定义
 """
+# 导入模块运行所需的依赖与公共类型。
 from enum import Enum
 
 
 class Market(Enum):
     """市场枚举"""
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     CN = "CN"              # 中国A股
     HK = "HK"              # 港股
     US = "US"              # 美股

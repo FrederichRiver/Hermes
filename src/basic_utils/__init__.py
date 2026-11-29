@@ -1,5 +1,6 @@
 """Shared application support for HTTP, logging, and market data parsing."""
 
+# 导入模块运行所需的依赖与公共类型。
 from . import http_client, logging, parser
 from .http_client import SimpleHttpClient
 from .logging import configure_logging, get_logger
@@ -13,6 +14,7 @@ from .parser import (
     parse_szse_json,
 )
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 __all__ = [
     "SimpleHttpClient",
     "configure_logging",

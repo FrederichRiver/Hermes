@@ -2,6 +2,7 @@
 Signal - 策略信号模型定义
 StrategyAgent生成的买卖信号
 """
+# 导入模块运行所需的依赖与公共类型。
 from enum import Enum, auto
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Any
@@ -11,6 +12,7 @@ import uuid
 
 class SignalType(Enum):
     """信号类型枚举"""
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     BUY = auto()           # 买入
     SELL = auto()          # 卖出
     HOLD = auto()          # 持有（观望）
@@ -39,6 +41,7 @@ class Signal:
         reason: 信号产生原因/说明
         metadata: 额外元数据
     """
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     signal_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
     strategy_id: str = ""
     trader_account_id: str = ""
@@ -91,13 +94,17 @@ class Signal:
     
     def is_valid(self) -> bool:
         """验证信号是否有效"""
+        # 根据条件分支处理后续逻辑。
         if self.signal_type == SignalType.HOLD:
             return True
+        # 根据条件分支处理后续逻辑。
         if not self.symbol or self.qty <= 0:
             return False
+        # 根据条件分支处理后续逻辑。
         if self.order_type == 'limit' and self.price is None:
             return False
         return True
     
     def __repr__(self) -> str:
+        """__repr__：执行对应的业务操作并返回处理结果。"""
         return f"Signal({self.signal_id}|{self.signal_type.name}|{self.symbol}|{self.qty})"

@@ -13,6 +13,7 @@ Features:
 The implementation follows project coding guidelines (typed public API, Google-style
 docstrings, structured logging, and safe file updates).
 """
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -23,6 +24,7 @@ from typing import Callable, Dict, List, Optional, Tuple, Any
 from basic_utils.logging import get_logger
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 logger = get_logger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "calendar"
@@ -47,6 +49,8 @@ class CalendarAgent:
     """
 
     def __init__(self, data_dir: Optional[Path] = None) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         self.data_dir: Path = Path(data_dir) if data_dir else DATA_DIR
         self.markets: Dict[str, Dict[str, Any]] = {}
         self.subscribers: List[Tuple[Callable[[Dict[str, Any]], None], Dict[str, Any]]] = []
@@ -58,12 +62,17 @@ class CalendarAgent:
             NotFoundError: If the JSON file does not exist.
             ValueError: If the JSON content is invalid.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         path = self.data_dir / f"{market}.json"
+        # 根据条件分支处理后续逻辑。
         if not path.exists():
             raise NotFoundError(f"Market data for '{market}' not found at {path}")
+        # 捕获并处理本代码段可能出现的异常。
         try:
+            # 使用上下文管理器安全管理资源与生命周期。
             with path.open("r", encoding="utf-8") as f:
                 self.markets[market] = json.load(f)
+        # 针对异常类型执行恢复、记录或清理操作。
         except json.JSONDecodeError as exc:
             logger.exception(
                 f"Failed to parse calendar JSON for market={market} at {path}"
@@ -75,6 +84,7 @@ class CalendarAgent:
 
         This is a convenience wrapper that lazy-loads JSON data on first use.
         """
+        # 根据条件分支处理后续逻辑。
         if market not in self.markets:
             self.load_market(market)
 
@@ -87,19 +97,26 @@ class CalendarAgent:
         - Otherwise, default to weekdays (Mon-Fri) as trading days.
         """
         self.ensure_market(market)
+        # 初始化局部状态：准备本函数执行所需的变量。
         key = dt.isoformat()
         holidays = self.markets[market].get("holidays", {})
+        # 根据条件分支处理后续逻辑。
         if key in holidays:
             trading_flag = holidays[key].get("trading")
+            # 根据条件分支处理后续逻辑。
             if isinstance(trading_flag, bool):
                 return trading_flag
         return dt.weekday() < 5
 
     def get_holidays(self, market: str, year: int) -> List[Dict]:
+        """get_holidays：执行对应的业务操作并返回处理结果。"""
         self.ensure_market(market)
+        # 初始化局部状态：准备本函数执行所需的变量。
         holidays = self.markets[market].get("holidays", {})
         out = []
+        # 通过循环遍历或重复处理相关数据。
         for d, meta in holidays.items():
+            # 根据条件分支处理后续逻辑。
             if d.startswith(str(year)):
                 entry = {"date": d, **meta}
                 out.append(entry)
@@ -116,20 +133,25 @@ class CalendarAgent:
         Returns:
             The target date after moving ``abs(step)`` trading days.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         direction = 1 if step > 0 else -1
         remaining = abs(step)
         current = dt
+        # 通过循环遍历或重复处理相关数据。
         while remaining > 0:
             current = current + timedelta(days=direction)
+            # 根据条件分支处理后续逻辑。
             if self.is_trading_day(market, current):
                 remaining -= 1
         return current
 
     def next_trading_day(self, market: str, dt: date, n: int = 1) -> date:
+        """next_trading_day：执行对应的业务操作并返回处理结果。"""
         self.ensure_market(market)
         return self._move_trading_day(market, dt, n)
 
     def previous_trading_day(self, market: str, dt: date, n: int = 1) -> date:
+        """previous_trading_day：执行对应的业务操作并返回处理结果。"""
         self.ensure_market(market)
         return self._move_trading_day(market, dt, -n)
 
@@ -140,14 +162,19 @@ class CalendarAgent:
         ``date`` ISO string and attached metadata from the source JSON.
         """
         self.ensure_market(market)
+        # 初始化局部状态：准备本函数执行所需的变量。
         holidays = self.markets[market].get("holidays", {})
         out: List[Dict[str, Any]] = []
+        # 通过循环遍历或重复处理相关数据。
         for d, meta in holidays.items():
+            # 捕获并处理本代码段可能出现的异常。
             try:
                 parsed = date.fromisoformat(d)
+            # 针对异常类型执行恢复、记录或清理操作。
             except ValueError:
                 logger.warning(f"Ignoring invalid date format in holidays: {d}")
                 continue
+            # 根据条件分支处理后续逻辑。
             if start <= parsed <= end:
                 out.append({"date": d, **(meta or {})})
         return sorted(out, key=lambda x: x["date"])
@@ -166,9 +193,12 @@ class CalendarAgent:
         Exceptions raised by subscribers are logged but do not interrupt the
         notification loop.
         """
+        # 通过循环遍历或重复处理相关数据。
         for cb, _flt in self.subscribers:
+            # 捕获并处理本代码段可能出现的异常。
             try:
                 cb(event)
+            # 针对异常类型执行恢复、记录或清理操作。
             except Exception as exc:  # pragma: no cover - defensive logging
                 logger.exception(f"Subscriber callback failed: {exc}")
 
@@ -179,13 +209,17 @@ class CalendarAgent:
         rename). After successful write the in-memory cache is updated and
         subscribers are notified.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         path = self.data_dir / f"{market}.json"
         tmp = path.with_suffix(".json.tmp")
         path.parent.mkdir(parents=True, exist_ok=True)
+        # 捕获并处理本代码段可能出现的异常。
         try:
+            # 使用上下文管理器安全管理资源与生命周期。
             with tmp.open("w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
             tmp.replace(path)
+        # 针对异常类型执行恢复、记录或清理操作。
         except OSError as exc:
             logger.exception(
                 f"Failed to persist calendar data for market={market}: {exc}"
@@ -197,12 +231,16 @@ class CalendarAgent:
         self._notify_subscribers({"type": "calendar.updated", "meta": meta})
 
 
+# 根据条件分支处理后续逻辑。
 if __name__ == "__main__":  # pragma: no cover - manual run helper
     ca = CalendarAgent()
+    # 捕获并处理本代码段可能出现的异常。
     try:
         ca.load_market("china")
+    # 针对异常类型执行恢复、记录或清理操作。
     except NotFoundError:
         logger.info("No sample data found for 'china'. Create data/calendar/china.json to try.")
+    # 针对异常类型执行恢复、记录或清理操作。
     except Exception:
         logger.exception("Unexpected error loading sample calendar data")
     else:

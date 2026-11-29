@@ -2,6 +2,7 @@
 Event - 事件模型定义
 统一事件格式，用于EventEngine异步消息分发
 """
+# 导入模块运行所需的依赖与公共类型。
 from enum import Enum, auto
 from dataclasses import dataclass, field
 from typing import Any, Optional, Dict
@@ -60,6 +61,7 @@ class Event:
         event_id: 唯一事件ID
         priority: 事件优先级，数值越小优先级越高
     """
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     type: EventType
     data: Dict[str, Any] = field(default_factory=dict)
     source: str = ""
@@ -91,4 +93,5 @@ class Event:
         )
     
     def __repr__(self) -> str:
+        """__repr__：执行对应的业务操作并返回处理结果。"""
         return f"Event({self.event_id}|{self.type.name}|{self.source})"

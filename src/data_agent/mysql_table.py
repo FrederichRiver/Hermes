@@ -1,5 +1,6 @@
 """Application-level MySQL table declarations."""
 
+# 导入模块运行所需的依赖与公共类型。
 from .mysql_meta import MySQLTable
 
 
@@ -9,6 +10,7 @@ class TableStockList(MySQLTable):
     class Meta:
         """Schema defined in ``docs/QTS-SDD/Server.md``."""
 
+        # 类级状态声明：定义该类型共享的字段、枚举或常量。
         db_table = "stock_list"
         fields = {
             "stock_code": "VARCHAR(10) NOT NULL",
@@ -26,6 +28,7 @@ class TableStockDaily(MySQLTable):
     class Meta:
         """Schema for the ``stock_daily`` history table."""
 
+        # 类级状态声明：定义该类型共享的字段、枚举或常量。
         db_table = "stock_daily"
         fields = {
             "symbol": "VARCHAR(10) NOT NULL",
@@ -47,6 +50,7 @@ class TableStockDataTemplate(MySQLTable):
     class Meta:
         """Schema defined in ``docs/QTS-SDD/Server.md``."""
 
+        # 类级状态声明：定义该类型共享的字段、枚举或常量。
         db_table = "stock_data_template"
         fields = {
             "stock_name": "VARCHAR(20) NOT NULL",

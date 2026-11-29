@@ -1,3 +1,5 @@
+"""time_agent 模块：实现 time_agent 相关的业务功能、数据处理与公共接口。"""
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 from datetime import datetime
@@ -13,6 +15,7 @@ from .time_event import TimeEvent
 from .time_timer import TimeAgentTimer
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 logger = get_logger(__name__)
 
 
@@ -23,6 +26,7 @@ class TimeAgent:
     查询配置时区下的当前时间及服务状态。
     """
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     TIMEPOINT_EVENT_TYPE: str = "time.cycle.timepoint"
     TIMER_COUNT: int = 10
     TIMER_EVENT_EXPIRATION_SECONDS: int = 60
@@ -41,6 +45,7 @@ class TimeAgent:
             timezone_name: TimeCore 和 TimeEngine 使用的时区名称，默认为 Asia/Shanghai。
             event_bus: 用于发布事件的 RedisEventBus，必须显式提供。
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         self.time_core = TimeCore(timezone_name)
         self.time_engine = TimeEngine(timezone_name)
         self.bus = event_bus
@@ -72,6 +77,7 @@ class TimeAgent:
         Args:
             callback: 要取消注册的回调函数。
         """
+        # 根据条件分支处理后续逻辑。
         if callback in self.subscribers:
             self.subscribers.remove(callback)
 
@@ -85,6 +91,7 @@ class TimeAgent:
             event: 要保存并发送的时间事件。
         """
         self.events.append(event)
+        # 通过循环遍历或重复处理相关数据。
         for callback in list(self.subscribers):
             callback(event)
 
@@ -115,6 +122,7 @@ class TimeAgent:
         Returns:
             创建完成但尚未发送的 TimeEvent。
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         current_time = occurs_at or self.now()
         event = TimeEvent(
             event_type=event_type,
@@ -156,6 +164,7 @@ class TimeAgent:
         Returns:
             EventBus 返回的 Stream 条目 ID。
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         event = EventMeta.create(
             self.TIMEPOINT_EVENT_TYPE,
             source="time_agent",
@@ -218,13 +227,16 @@ class TimeAgent:
 
         对外 API：服务关闭时应在关闭 EventBus 前调用。
         """
+        # 通过循环遍历或重复处理相关数据。
         for timer in self.timers:
             timer.stop()
 
     def _get_timer(self, timer_index: int) -> TimeAgentTimer:
         """按从零开始的索引获取计时器。"""
+        # 根据条件分支处理后续逻辑。
         if isinstance(timer_index, bool) or not isinstance(timer_index, int):
             raise TypeError("timer_index must be an integer.")
+        # 根据条件分支处理后续逻辑。
         if not 0 <= timer_index < len(self.timers):
             raise IndexError(
                 f"timer_index must be between 0 and {len(self.timers) - 1}."
@@ -233,6 +245,7 @@ class TimeAgent:
 
     def _publish_timer_event(self) -> None:
         """创建当前配置时区分钟对应的时间事件并写入 EventBus Stream。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         current_time = self.now()
         event_type = (
             f"time.timepoint.{current_time:%H}h{current_time:%M}m"

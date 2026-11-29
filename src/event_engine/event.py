@@ -1,3 +1,5 @@
+"""event 模块：实现 event 相关的业务功能、数据处理与公共接口。"""
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 import json
@@ -42,9 +44,11 @@ class EventType(Enum):
     EXECUTION_ORDER_FILLED = "execution.order.filled"
 
     def __str__(self) -> str:  # make str(EventType.X) yield the dotted name
+        """__str__：执行对应的业务操作并返回处理结果。"""
         return self.value
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 _TYPE_PATTERN = re.compile(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){2}$")
 
 
@@ -75,36 +79,48 @@ class EventMeta:
     DEFAULT_EXPIRATION_SECONDS: ClassVar[int] = 60
 
     def __post_init__(self) -> None:
+        """__post_init__：执行对应的业务操作并返回处理结果。"""
         self._validate()
 
     def _validate(self) -> None:
+        """_validate：执行对应的业务操作并返回处理结果。"""
+        # 根据条件分支处理后续逻辑。
         if not isinstance(self.event_id, str) or not self.event_id:
             raise EventFormatError("event_id is required and must be a non-empty string.")
+        # 捕获并处理本代码段可能出现的异常。
         try:
             uuid.UUID(self.event_id)
+        # 针对异常类型执行恢复、记录或清理操作。
         except ValueError as exc:  # pragma: no cover - validation branch
             raise EventFormatError(f"event_id is not a valid UUID: {self.event_id!r}") from exc
 
+        # 根据条件分支处理后续逻辑。
         if not isinstance(self.event_type, str) or not _TYPE_PATTERN.fullmatch(self.event_type):
             raise EventFormatError(
                 f"event_type must be a dotted three-part name like 'market.tick.received': {self.event_type!r}"
             )
 
+        # 根据条件分支处理后续逻辑。
         if not isinstance(self.source, str) or not self.source:
             raise EventFormatError("source is required and must be a non-empty string.")
 
+        # 根据条件分支处理后续逻辑。
         if not isinstance(self.timestamp, int) or self.timestamp <= 0:
             raise EventFormatError("timestamp must be a positive millisecond Unix timestamp.")
 
+        # 根据条件分支处理后续逻辑。
         if self.timestamp > 10_000_000_000_000:
             raise EventFormatError("timestamp is outside the supported millisecond range.")
 
+        # 根据条件分支处理后续逻辑。
         if not isinstance(self.event_data, dict):
             raise EventFormatError("event_data must be a dictionary.")
 
+        # 根据条件分支处理后续逻辑。
         if self.trace_id is not None and not isinstance(self.trace_id, str):
             raise EventFormatError("trace_id must be a string when provided.")
 
+        # 根据条件分支处理后续逻辑。
         if self.expires_at is not None and (
             isinstance(self.expires_at, bool)
             or not isinstance(self.expires_at, int)
@@ -117,20 +133,28 @@ class EventMeta:
 
     @staticmethod
     def _now_ms() -> int:
+        """_now_ms：执行对应的业务操作并返回处理结果。"""
         return int(datetime.now(timezone.utc).timestamp() * 1000)
 
     @staticmethod
     def _parse_data(raw: str | dict[str, Any] | None) -> dict[str, Any]:
+        """_parse_data：执行对应的业务操作并返回处理结果。"""
+        # 根据条件分支处理后续逻辑。
         if raw is None:
             return {}
+        # 根据条件分支处理后续逻辑。
         if isinstance(raw, dict):
             return raw
+        # 根据条件分支处理后续逻辑。
         if not isinstance(raw, str):
             raise EventFormatError("event_data payload must be a JSON string or dict.")
+        # 捕获并处理本代码段可能出现的异常。
         try:
             parsed = json.loads(raw)
+        # 针对异常类型执行恢复、记录或清理操作。
         except json.JSONDecodeError as exc:
             raise EventFormatError(f"event_data payload is not valid JSON: {raw!r}") from exc
+        # 根据条件分支处理后续逻辑。
         if not isinstance(parsed, dict):
             raise EventFormatError("event_data payload must deserialize to a dictionary.")
         return parsed
@@ -138,6 +162,7 @@ class EventMeta:
     @staticmethod
     def validate_event_type(event_type: object) -> None:
         """Validate a dotted event type string used across bus and transport layers."""
+        # 根据条件分支处理后续逻辑。
         if not isinstance(event_type, str) or not event_type or _TYPE_PATTERN.fullmatch(event_type) is None:
             raise EventFormatError(
                 f"event_type must be a dotted three-part name like 'market.tick.received': {event_type!r}"
@@ -169,6 +194,7 @@ class EventMeta:
             ValueError: If the expiration duration is not a non-negative integer.
             EventFormatError: If the event type is invalid.
         """
+        # 根据条件分支处理后续逻辑。
         if (
             isinstance(expires_in_seconds, bool)
             or not isinstance(expires_in_seconds, int)
@@ -176,6 +202,7 @@ class EventMeta:
         ):
             raise ValueError("expires_in_seconds must be a non-negative integer.")
 
+        # 初始化局部状态：准备本函数执行所需的变量。
         normalized_type = str(event_type)
         cls.validate_event_type(normalized_type)
         timestamp = cls._now_ms()
@@ -192,14 +219,19 @@ class EventMeta:
     @classmethod
     def from_json(cls, payload: str | bytes) -> "EventMeta":
         """Deserialize an EventMeta instance from its JSON transport representation."""
+        # 根据条件分支处理后续逻辑。
         if isinstance(payload, bytes):
             payload = payload.decode("utf-8")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(payload, str):
             raise EventFormatError("event payload must be a JSON string.")
+        # 捕获并处理本代码段可能出现的异常。
         try:
             value = json.loads(payload)
+        # 针对异常类型执行恢复、记录或清理操作。
         except json.JSONDecodeError as exc:
             raise EventFormatError(f"event payload is not valid JSON: {payload!r}") from exc
+        # 根据条件分支处理后续逻辑。
         if not isinstance(value, dict):
             raise EventFormatError("event payload must deserialize to a dictionary.")
         return cls.from_envelope(value)
@@ -220,40 +252,50 @@ class EventMeta:
         Raises:
             EventFormatError: If a required field or its value is invalid.
         """
+        # 根据条件分支处理后续逻辑。
         if not isinstance(fields, dict):
             raise EventFormatError("envelope must be a dictionary.")
 
         # accept either legacy wire keys or canonical names
         event_id = fields.get("event_id") if "event_id" in fields else fields.get("id")
+        # 根据条件分支处理后续逻辑。
         if event_id is None:
             raise EventFormatError("missing required field: event_id/id")
 
         event_type = fields.get("event_type") if "event_type" in fields else fields.get("type")
+        # 根据条件分支处理后续逻辑。
         if event_type is None:
             raise EventFormatError("missing required field: event_type/type")
 
         source = fields.get("source")
+        # 根据条件分支处理后续逻辑。
         if source is None:
             raise EventFormatError("missing required field: source")
 
         ts_value = fields.get("timestamp") if "timestamp" in fields else fields.get("ts")
+        # 根据条件分支处理后续逻辑。
         if ts_value is None:
             raise EventFormatError("missing required field: timestamp/ts")
 
+        # 捕获并处理本代码段可能出现的异常。
         try:
             ts = int(ts_value)
+        # 针对异常类型执行恢复、记录或清理操作。
         except (TypeError, ValueError) as exc:
             raise EventFormatError(f"timestamp must be an integer millisecond timestamp: {ts_value!r}") from exc
 
         raw_data = fields.get("event_data") if "event_data" in fields else fields.get("data")
+        # 根据条件分支处理后续逻辑。
         if raw_data is None:
             raise EventFormatError("missing required field: event_data/data")
 
         payload = cls._parse_data(raw_data)
         trace_id = fields.get("trace_id")
+        # 根据条件分支处理后续逻辑。
         if trace_id is not None and not isinstance(trace_id, str):
             raise EventFormatError("trace_id must be a string when present.")
         raw_expires_at = fields.get("expires_at")
+        # 根据条件分支处理后续逻辑。
         if isinstance(raw_expires_at, bool) or (
             raw_expires_at is not None
             and not isinstance(raw_expires_at, (str, int))
@@ -261,10 +303,12 @@ class EventMeta:
             raise EventFormatError(
                 f"expires_at must be a millisecond Unix timestamp: {raw_expires_at!r}"
             )
+        # 捕获并处理本代码段可能出现的异常。
         try:
             expires_at = (
                 int(raw_expires_at) if raw_expires_at is not None else None
             )
+        # 针对异常类型执行恢复、记录或清理操作。
         except (TypeError, ValueError) as exc:
             raise EventFormatError(
                 f"expires_at must be a millisecond Unix timestamp: {raw_expires_at!r}"
@@ -288,6 +332,7 @@ class EventMeta:
         If wire_legacy=True it will produce legacy transport keys (id/type/ts/data) to
         remain compatible with existing systems. ``expires_at`` is included when set.
         """
+        # 根据条件分支处理后续逻辑。
         if wire_legacy:
             envelope: dict[str, str] = {
                 "id": self.event_id,
@@ -296,12 +341,15 @@ class EventMeta:
                 "ts": str(self.timestamp),
                 "data": json.dumps(self.event_data, separators=(",", ":"), ensure_ascii=False),
             }
+            # 根据条件分支处理后续逻辑。
             if self.trace_id:
                 envelope["trace_id"] = self.trace_id
+            # 根据条件分支处理后续逻辑。
             if self.expires_at is not None:
                 envelope["expires_at"] = str(self.expires_at)
             return envelope
 
+        # 初始化局部状态：准备本函数执行所需的变量。
         envelope: dict[str, str] = {
             "event_id": self.event_id,
             "event_type": self.event_type,
@@ -309,14 +357,17 @@ class EventMeta:
             "timestamp": str(self.timestamp),
             "event_data": json.dumps(self.event_data, separators=(",", ":"), ensure_ascii=False),
         }
+        # 根据条件分支处理后续逻辑。
         if self.trace_id:
             envelope["trace_id"] = self.trace_id
+        # 根据条件分支处理后续逻辑。
         if self.expires_at is not None:
             envelope["expires_at"] = str(self.expires_at)
         return envelope
 
     def to_json(self, *, wire_legacy: bool = False) -> str:
         """Serialize the event to JSON, preserving its expiry timestamp."""
+        # 根据条件分支处理后续逻辑。
         if wire_legacy:
             payload = {
                 "id": self.event_id,
@@ -340,21 +391,26 @@ class EventMeta:
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
     def get_data(self, key: str, default: Any = None) -> Any:
+        """get_data：执行对应的业务操作并返回处理结果。"""
         return self.event_data.get(key, default)
 
     @property
     def datetime(self) -> datetime:
+        """datetime：执行对应的业务操作并返回处理结果。"""
         return datetime.fromtimestamp(self.timestamp / 1000, tz=timezone.utc)
 
     @property
     def domain(self) -> str:
+        """domain：执行对应的业务操作并返回处理结果。"""
         return self.event_type.split(".", 1)[0]
 
     @property
     def action(self) -> str:
+        """action：执行对应的业务操作并返回处理结果。"""
         return self.event_type.rsplit(".", 1)[-1]
 
     def __repr__(self) -> str:
+        """__repr__：执行对应的业务操作并返回处理结果。"""
         return f"EventMeta(event_type={self.event_type!r}, event_id={self.event_id[:8]}, timestamp={self.timestamp})"
 
 

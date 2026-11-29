@@ -1,6 +1,7 @@
 #!/opt/application/venv/bin/python3
 """Foreground event-engine service entry point for systemd."""
 
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 import importlib
@@ -13,11 +14,13 @@ from typing import TYPE_CHECKING, Any
 
 from basic_utils.logging import configure_logging, get_logger
 
+# 根据条件分支处理后续逻辑。
 if TYPE_CHECKING:
     from event_engine.event_bus import RedisEventBus
     from event_engine.event_engine import EventEngine
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 logger = get_logger(__name__)
 _STARTUP_STREAM = "event"
 _DEFAULT_REDIS_URL = "redis://localhost:6379/0"
@@ -51,9 +54,12 @@ def create_redis_event_bus(
         KeyError: If ``REDIS_USERNAME`` or ``REDIS_PASSWORD`` is not set.
         RuntimeError: If the ``redis`` package is unavailable.
     """
+    # 捕获并处理本代码段可能出现的异常。
     try:
         redis = importlib.import_module("redis")
+    # 针对异常类型执行恢复、记录或清理操作。
     except ModuleNotFoundError as error:
+        # 根据条件分支处理后续逻辑。
         if error.name != "redis":
             raise
         raise RuntimeError(
@@ -62,6 +68,7 @@ def create_redis_event_bus(
 
     from event_engine.event_bus import RedisEventBus
 
+    # 初始化局部状态：准备本函数执行所需的变量。
     redis_url = (
         url
         if url is not None
@@ -89,15 +96,19 @@ def main() -> int:
     """Run the event engine in the foreground until systemd requests shutdown."""
     configure_logging()
 
+    # 初始化局部状态：准备本函数执行所需的变量。
     shutdown_requested = threading.Event()
     event_bus: RedisEventBus | None = None
     event_engine: EventEngine | None = None
     previous_handlers: dict[signal.Signals, Any] = {}
 
     def request_shutdown(_signum: int, _frame: FrameType | None) -> None:
+        """request_shutdown：执行对应的业务操作并返回处理结果。"""
         shutdown_requested.set()
 
+    # 捕获并处理本代码段可能出现的异常。
     try:
+        # 通过循环遍历或重复处理相关数据。
         for signum in (signal.SIGTERM, signal.SIGINT):
             previous_handlers[signum] = signal.signal(signum, request_shutdown)
 
@@ -120,17 +131,22 @@ def main() -> int:
         shutdown_requested.wait()
         logger.info("Event engine shutdown requested.")
         return 0
+    # 针对异常类型执行恢复、记录或清理操作。
     except Exception:
         logger.exception("Event service stopped because of an unexpected error.")
         return 1
     finally:
+        # 通过循环遍历或重复处理相关数据。
         for signum, previous_handler in previous_handlers.items():
             signal.signal(signum, previous_handler)
+        # 根据条件分支处理后续逻辑。
         if event_engine is not None:
             event_engine.stop()
+        # 根据条件分支处理后续逻辑。
         if event_bus is not None:
             event_bus.close()
 
 
+# 根据条件分支处理后续逻辑。
 if __name__ == "__main__":
     raise SystemExit(main())

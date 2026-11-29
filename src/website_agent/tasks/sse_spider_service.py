@@ -13,6 +13,7 @@ The service registers SiteSSE with WebsiteAgent, fetches the SSE list in
 response to a task, then publishes the completed result to Redis Pub/Sub and a
 durable stream.
 """
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 import os
@@ -24,6 +25,7 @@ from basic_utils.logging import configure_logging, get_logger
 from website_agent.website.agent import WebsiteAgent
 from website_agent.website.site_sse import SiteSSE
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 logger = get_logger(__name__)
 
 FETCH_INTERVAL = int(os.environ.get("SSE_FETCH_INTERVAL_SECONDS", "3600"))
@@ -32,7 +34,10 @@ REDIS_STREAM = os.environ.get("REDIS_STREAM_NAME", "market:listings:sse")
 
 
 def records_to_events(records) -> list[EventMeta]:
+    """records_to_events：执行对应的业务操作并返回处理结果。"""
+    # 初始化局部状态：准备本函数执行所需的变量。
     events = []
+    # 通过循环遍历或重复处理相关数据。
     for r in records:
         code = r.get("code")
         name = r.get("name")
@@ -43,22 +48,28 @@ def records_to_events(records) -> list[EventMeta]:
 
 
 def publish_records_to_redis(records, redis_client_url: str, stream_name: str) -> int:
+    """publish_records_to_redis：执行对应的业务操作并返回处理结果。"""
+    # 初始化局部状态：准备本函数执行所需的变量。
     event_bus = create_redis_event_bus(
         redis_client_url,
         stream_name=stream_name,
     )
     count = 0
+    # 捕获并处理本代码段可能出现的异常。
     try:
         event_bus.ping()
+        # 通过循环遍历或重复处理相关数据。
         for ev in records_to_events(records):
             # Publish pubsub notification
             try:
                 event_bus.publish(ev)
+            # 针对异常类型执行恢复、记录或清理操作。
             except Exception:
                 logger.exception(f"Failed to publish pubsub for event {ev.event_id}")
             # Append to stream for durable consumers
             try:
                 event_bus.xadd(stream_name, ev.to_envelope())
+            # 针对异常类型执行恢复、记录或清理操作。
             except Exception:
                 logger.exception(
                     f"Failed to xadd event {ev.event_id} to stream {stream_name}"
@@ -70,6 +81,8 @@ def publish_records_to_redis(records, redis_client_url: str, stream_name: str) -
 
 
 def run_once_and_publish() -> int:
+    """run_once_and_publish：执行对应的业务操作并返回处理结果。"""
+    # 初始化局部状态：准备本函数执行所需的变量。
     event_bus = create_redis_event_bus(
         default_url=_DEFAULT_REDIS_URL,
         stream_name=REDIS_STREAM,
@@ -78,15 +91,18 @@ def run_once_and_publish() -> int:
     agent: WebsiteAgent | None = None
 
     def publish_event(event: EventMeta) -> None:
+        """publish_event：执行对应的业务操作并返回处理结果。"""
         nonlocal published_rows
         event_bus.publish(event)
         event_bus.xadd(
             REDIS_STREAM,
             event.to_envelope(),
         )
+        # 根据条件分支处理后续逻辑。
         if event.event_type == "data.task.finished":
             published_rows = int(event.event_data.get("rows_count", 0))
 
+    # 捕获并处理本代码段可能出现的异常。
     try:
         event_bus.ping()
         agent = WebsiteAgent(publisher=publish_event)
@@ -103,7 +119,9 @@ def run_once_and_publish() -> int:
         )
         agent.on_fetch_requested(request_event)
     finally:
+        # 捕获并处理本代码段可能出现的异常。
         try:
+            # 根据条件分支处理后续逻辑。
             if agent is not None:
                 agent.close()
         finally:
@@ -114,18 +132,23 @@ def run_once_and_publish() -> int:
 
 
 def main_loop():
+    """main_loop：执行对应的业务操作并返回处理结果。"""
     logger.info(
         f"Starting SSE spider service. stream={REDIS_STREAM} "
         f"interval={FETCH_INTERVAL}"
     )
+    # 通过循环遍历或重复处理相关数据。
     while True:
+        # 捕获并处理本代码段可能出现的异常。
         try:
             run_once_and_publish()
+        # 针对异常类型执行恢复、记录或清理操作。
         except Exception:
             logger.exception("SSE spider run failed")
         time.sleep(FETCH_INTERVAL)
 
 
+# 根据条件分支处理后续逻辑。
 if __name__ == "__main__":
     configure_logging()
     main_loop()

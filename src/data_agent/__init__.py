@@ -1,5 +1,6 @@
 """Hermes data storage components."""
 
+# 导入模块运行所需的依赖与公共类型。
 from .data_agent import DataAgent
 from .db_manager import DBManager
 from .mysql_meta import MySQLDB
@@ -17,6 +18,7 @@ from .stock_tables import (
 )
 from .tasks import TaskSSEStockCode
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 __all__ = [
     "DataAgent",
     "DBManager",

@@ -5,6 +5,7 @@ one indexed stock, normalizing Eastmoney's compact responses into explicit
 field names.
 """
 
+# 导入模块运行所需的依赖与公共类型。
 from collections.abc import Mapping
 from datetime import date
 import json
@@ -15,6 +16,7 @@ from website_agent.http_utils.client import HttpClient
 from website_agent.website.agent import BaseSite
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 EASTMONEY_STOCK_KLINE_API_URL = (
     "https://push2his.eastmoney.com/api/qt/stock/kline/get"
 )
@@ -64,25 +66,34 @@ def parse_eastmoney_daily_klines(
     stock_name: str,
 ) -> list[dict[str, str]]:
     """Parse all daily K-lines returned by Eastmoney for one indexed stock."""
+    # 捕获并处理本代码段可能出现的异常。
     try:
         response = json.loads(text)
+    # 针对异常类型执行恢复、记录或清理操作。
     except json.JSONDecodeError as exc:
         raise ValueError("Eastmoney response is not valid JSON.") from exc
 
+    # 根据条件分支处理后续逻辑。
     if not isinstance(response, Mapping):
         raise ValueError("Eastmoney response must be a JSON object.")
+    # 初始化局部状态：准备本函数执行所需的变量。
     result_data = response.get("data")
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result_data, Mapping):
         raise ValueError(f"Eastmoney returned no data for {stock_code}.")
     result_klines = result_data.get("klines")
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result_klines, list) or not result_klines:
         raise ValueError(f"Eastmoney returned no daily K-line for {stock_code}.")
 
     records = []
+    # 通过循环遍历或重复处理相关数据。
     for result_kline in result_klines:
+        # 根据条件分支处理后续逻辑。
         if not isinstance(result_kline, str):
             raise ValueError(f"Eastmoney returned an invalid K-line for {stock_code}.")
         values = result_kline.split(",")
+        # 根据条件分支处理后续逻辑。
         if len(values) != 11:
             raise ValueError(f"Eastmoney returned an incomplete K-line for {stock_code}.")
         (
@@ -98,6 +109,7 @@ def parse_eastmoney_daily_klines(
             price_change,
             turnover_rate,
         ) = values
+        # 根据条件分支处理后续逻辑。
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", trade_date):
             raise ValueError(
                 f"Eastmoney returned an invalid trade date for {stock_code}."
@@ -125,6 +137,7 @@ def parse_eastmoney_daily_klines(
 class EastmoneySiteClient(BaseSite):
     """Combine WebsiteAgent routing and Eastmoney stock data operations."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     name = "eastmoney"
     priority = 10
 
@@ -134,27 +147,37 @@ class EastmoneySiteClient(BaseSite):
         http_clients: list[HttpClient] | None = None,
         **http_options: Any,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
         super().__init__(config, http_clients, **http_options)
 
     def supports(self, task_type: str) -> bool:
+        """supports：执行对应的业务操作并返回处理结果。"""
         return task_type in {"daily_bar", "symbol_list"}
 
     def rate_limit(self) -> float:
+        """rate_limit：执行对应的业务操作并返回处理结果。"""
         return 2.0
 
     def request_url(self, task: Any) -> str:
+        """request_url：执行对应的业务操作并返回处理结果。"""
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "symbol_list":
             return EASTMONEY_STOCK_LIST_API_URL
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "daily_bar":
             return EASTMONEY_STOCK_KLINE_API_URL
         raise ValueError(f"Unsupported Eastmoney task type: {task.task_type!r}")
 
     def fetch(self, task: Any) -> list[dict[str, Any]]:
+        """fetch：执行对应的业务操作并返回处理结果。"""
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "symbol_list":
             exchange = task.params.get("exchange", "US")
             return self.fetch_stock_list(exchange)
+        # 根据条件分支处理后续逻辑。
         if task.task_type != "daily_bar":
             raise ValueError(f"Unsupported Eastmoney task type: {task.task_type!r}")
+        # 初始化局部状态：准备本函数执行所需的变量。
         params = {
             "secid": task.params.get("secid", "1.600000"),
             "fields1": "f1,f2,f3,f4,f5,f6",
@@ -164,6 +187,7 @@ class EastmoneySiteClient(BaseSite):
             "end": task.params.get("end", "20500101"),
             "lmt": str(task.params.get("lmt", "1")),
         }
+        # 根据条件分支处理后续逻辑。
         if "start_date" in task.params:
             params["beg"] = task.params["start_date"]
         response = self._http_clients[0].get(
@@ -173,12 +197,17 @@ class EastmoneySiteClient(BaseSite):
         return self.parse(response)
 
     def parse(self, response: Any) -> list[dict[str, Any]]:
+        """parse：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         payload = response.json()
+        # 根据条件分支处理后续逻辑。
         if not isinstance(payload, Mapping):
             return []
         data = payload.get("data")
+        # 根据条件分支处理后续逻辑。
         if isinstance(data, Mapping):
             rows = data.get("klines") or data.get("diff") or []
+            # 根据条件分支处理后续逻辑。
             if isinstance(rows, list):
                 return [{"source": self.name, "value": row} for row in rows]
         return [{"source": self.name, "value": payload}]
@@ -198,16 +227,20 @@ class EastmoneySiteClient(BaseSite):
             ValueError: The exchange is unsupported or Eastmoney returns an
                 invalid listing response.
         """
+        # 根据条件分支处理后续逻辑。
         if not isinstance(exchange, str):
             raise ValueError("exchange must be US or HK.")
+        # 初始化局部状态：准备本函数执行所需的变量。
         result_exchange = exchange.strip().upper()
         result_filter = _LIST_FILTERS.get(result_exchange)
+        # 根据条件分支处理后续逻辑。
         if result_filter is None:
             raise ValueError(f"Unsupported Eastmoney listing exchange: {exchange!r}")
 
         result_records: list[dict[str, str | None]] = []
         result_page_number = 1
         result_page_count: int | None = None
+        # 通过循环遍历或重复处理相关数据。
         while result_page_count is None or result_page_number <= result_page_count:
             response = self._http_clients[0].get(
                 EASTMONEY_STOCK_LIST_API_URL,
@@ -227,6 +260,7 @@ class EastmoneySiteClient(BaseSite):
                 response.text,
                 result_exchange,
             )
+            # 根据条件分支处理后续逻辑。
             if result_page_count is None:
                 result_page_count = max(
                     1,
@@ -262,6 +296,7 @@ class EastmoneySiteClient(BaseSite):
         Raises:
             ValueError: The indexed code is invalid or Eastmoney has no data.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         result_secid = _to_eastmoney_security_id(stock_code)
         response = self._http_clients[0].get(
             EASTMONEY_STOCK_KLINE_API_URL,
@@ -285,11 +320,14 @@ class EastmoneySiteClient(BaseSite):
         end_date: date,
     ) -> list[dict[str, str]]:
         """Fetch adjusted daily K-lines for one stock over an inclusive range."""
+        # 根据条件分支处理后续逻辑。
         if not isinstance(start_date, date) or not isinstance(end_date, date):
             raise ValueError("start_date and end_date must be date instances.")
+        # 根据条件分支处理后续逻辑。
         if start_date > end_date:
             raise ValueError("start_date must not be after end_date.")
 
+        # 初始化局部状态：准备本函数执行所需的变量。
         result_secid = _to_eastmoney_security_id(stock_code)
         response = self._http_clients[0].get(
             EASTMONEY_STOCK_KLINE_API_URL,
@@ -312,29 +350,39 @@ def _parse_eastmoney_stock_list_response(
     exchange: str,
 ) -> tuple[list[dict[str, str | None]], int]:
     """Parse one page of Eastmoney's overseas stock-list response."""
+    # 捕获并处理本代码段可能出现的异常。
     try:
         response = json.loads(text)
+    # 针对异常类型执行恢复、记录或清理操作。
     except json.JSONDecodeError as exc:
         raise ValueError("Eastmoney stock-list response is not valid JSON.") from exc
 
+    # 根据条件分支处理后续逻辑。
     if not isinstance(response, Mapping) or response.get("rc") != 0:
         raise ValueError(f"Eastmoney stock-list request failed: {response!r}")
+    # 初始化局部状态：准备本函数执行所需的变量。
     result_data = response.get("data")
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result_data, Mapping):
         raise ValueError("Eastmoney stock-list response does not contain data.")
     result_total = result_data.get("total")
     result_rows = result_data.get("diff")
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result_total, int) or result_total < 0:
         raise ValueError("Eastmoney stock-list response has an invalid total.")
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result_rows, list):
         raise ValueError("Eastmoney stock-list response does not contain rows.")
 
     result_records: list[dict[str, str | None]] = []
+    # 通过循环遍历或重复处理相关数据。
     for result_row in result_rows:
+        # 根据条件分支处理后续逻辑。
         if not isinstance(result_row, Mapping):
             continue
         code = result_row.get("f12")
         name = result_row.get("f14")
+        # 根据条件分支处理后续逻辑。
         if (
             not isinstance(code, str)
             or not isinstance(name, str)
@@ -355,6 +403,7 @@ def _parse_eastmoney_stock_list_response(
 
 def _is_valid_overseas_stock_code(code: str, exchange: str) -> bool:
     """Validate an Eastmoney US or Hong Kong stock code."""
+    # 根据条件分支处理后续逻辑。
     if exchange == "US":
         return re.fullmatch(r"[A-Za-z][A-Za-z0-9.-]{0,7}", code) is not None
     return re.fullmatch(r"\d{5}", code) is not None
@@ -362,9 +411,12 @@ def _is_valid_overseas_stock_code(code: str, exchange: str) -> bool:
 
 def _to_eastmoney_security_id(stock_code: str) -> str:
     """Convert an indexed stock code to Eastmoney's ``market.code`` form."""
+    # 根据条件分支处理后续逻辑。
     if not isinstance(stock_code, str):
         raise ValueError("stock_code must be an exchange-prefixed string.")
+    # 初始化局部状态：准备本函数执行所需的变量。
     result_match = re.fullmatch(r"(SH|SZ|BZ)(\d{6})", stock_code.upper())
+    # 根据条件分支处理后续逻辑。
     if result_match is None:
         raise ValueError(f"Invalid indexed stock code: {stock_code!r}")
     exchange, code = result_match.groups()
@@ -379,6 +431,7 @@ class EastMoneySite(EastmoneySiteClient):
         config: Any | None = None,
         **http_options: Any,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
         super().__init__(config=config, **http_options)
 
 __all__ = [

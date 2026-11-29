@@ -1,3 +1,5 @@
+"""setup 模块：实现 setup 相关的业务功能、数据处理与公共接口。"""
+# 导入模块运行所需的依赖与公共类型。
 from pathlib import Path
 
 from setuptools import find_packages, setup

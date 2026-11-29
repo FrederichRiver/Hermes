@@ -1,5 +1,6 @@
 """Shenzhen Stock Exchange stock-list client."""
 
+# 导入模块运行所需的依赖与公共类型。
 import json
 import re
 from typing import Any, Dict, List
@@ -9,6 +10,7 @@ from website_agent.http_utils.user_agent import SZSE_USER_AGENT
 from website_agent.website.agent import BaseSite
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 SZSE_STOCK_LIST_API_URL = "https://www.szse.cn/api/report/ShowReport/data"
 SZSE_INDEX_LIST_API_URL = SZSE_STOCK_LIST_API_URL
 SZSE_FUND_LIST_API_URL = SZSE_STOCK_LIST_API_URL
@@ -35,12 +37,16 @@ _CODE_NAME_DATE_FIELDS = (
 
 def _normalize_list_date(value: object) -> str | None:
     """Normalize an optional SZSE listing date to ISO format."""
+    # 根据条件分支处理后续逻辑。
     if value is None or value in ("", "-"):
         return None
+    # 根据条件分支处理后续逻辑。
     if not isinstance(value, str):
         raise ValueError(f"Invalid SZSE listing date: {value!r}")
+    # 根据条件分支处理后续逻辑。
     if re.fullmatch(r"\d{8}", value):
         return f"{value[:4]}-{value[4:6]}-{value[6:]}"
+    # 根据条件分支处理后续逻辑。
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return value
     raise ValueError(f"Invalid SZSE listing date: {value!r}")
@@ -56,37 +62,50 @@ def _parse_szse_stock_list_response(
     tab_key: str,
 ) -> tuple[List[Dict], int]:
     """Parse the SZSE stock-list report into normalized records."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     payload = json.loads(text)
     report_sections = payload if isinstance(payload, list) else [payload]
     records = []
     page_count = None
 
+    # 通过循环遍历或重复处理相关数据。
     for section in report_sections:
+        # 根据条件分支处理后续逻辑。
         if not isinstance(section, dict):
             continue
         metadata = section.get("metadata")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(metadata, dict) or metadata.get("tabkey") != tab_key:
             continue
         rows = section.get("data")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(rows, list):
             continue
         reported_page_count = metadata.get("pagecount")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(reported_page_count, int) or reported_page_count < 1:
             raise ValueError(f"SZSE {tab_key} response has an invalid page count.")
         page_count = reported_page_count
+        # 通过循环遍历或重复处理相关数据。
         for row in rows:
+            # 根据条件分支处理后续逻辑。
             if not isinstance(row, dict):
                 continue
+            # 通过循环遍历或重复处理相关数据。
             for code_field, name_field, date_field in _CODE_NAME_DATE_FIELDS:
                 code = row.get(code_field)
                 name = row.get(name_field)
+                # 根据条件分支处理后续逻辑。
                 if code in (None, "", "-"):
                     continue
+                # 根据条件分支处理后续逻辑。
                 if not isinstance(code, str) or not re.fullmatch(r"\d{6}", code):
                     raise ValueError(f"Invalid SZSE stock code: {code!r}")
+                # 根据条件分支处理后续逻辑。
                 if not isinstance(name, str) or not name.strip():
                     raise ValueError(f"Missing SZSE stock name for code {code}.")
                 stock_name = _strip_html(name)
+                # 根据条件分支处理后续逻辑。
                 if not stock_name:
                     raise ValueError(f"Missing SZSE stock name for code {code}.")
                 records.append(
@@ -97,6 +116,7 @@ def _parse_szse_stock_list_response(
                         "list_date": _normalize_list_date(row.get(date_field)),
                     }
                 )
+    # 根据条件分支处理后续逻辑。
     if page_count is None:
         raise ValueError(f"SZSE stock-list response does not contain {tab_key}.")
     return records, page_count
@@ -132,33 +152,43 @@ def _parse_szse_security_list_response(
     date_field: str | None,
 ) -> tuple[List[Dict], int]:
     """Parse one tabular SZSE report into normalized security records."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     payload = json.loads(text)
     report_sections = payload if isinstance(payload, list) else [payload]
     records = []
     page_count = None
 
+    # 通过循环遍历或重复处理相关数据。
     for section in report_sections:
+        # 根据条件分支处理后续逻辑。
         if not isinstance(section, dict):
             continue
         metadata = section.get("metadata")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(metadata, dict) or metadata.get("tabkey") != "tab1":
             continue
         rows = section.get("data")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(rows, list):
             continue
         reported_page_count = metadata.get("pagecount")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(reported_page_count, int) or reported_page_count < 1:
             raise ValueError(
                 f"SZSE {security_type}-list response has an invalid page count."
             )
         page_count = reported_page_count
+        # 通过循环遍历或重复处理相关数据。
         for row in rows:
+            # 根据条件分支处理后续逻辑。
             if not isinstance(row, dict):
                 continue
             code = _strip_html_value(row.get(code_field))
             name = _strip_html_value(row.get(name_field))
+            # 根据条件分支处理后续逻辑。
             if not re.fullmatch(r"\d{6}", code):
                 raise ValueError(f"Invalid SZSE {security_type} code: {code!r}")
+            # 根据条件分支处理后续逻辑。
             if not name:
                 raise ValueError(
                     f"Missing SZSE {security_type} name for code {code}."
@@ -175,6 +205,7 @@ def _parse_szse_security_list_response(
                     ),
                 }
             )
+    # 根据条件分支处理后续逻辑。
     if page_count is None:
         raise ValueError(
             f"SZSE {security_type}-list response does not contain tab1."
@@ -184,6 +215,7 @@ def _parse_szse_security_list_response(
 
 def _strip_html_value(value: object) -> str:
     """Extract visible text from an optional SZSE report value."""
+    # 根据条件分支处理后续逻辑。
     if not isinstance(value, str):
         return ""
     return _strip_html(value)
@@ -192,6 +224,7 @@ def _strip_html_value(value: object) -> str:
 class SzseSiteClient(BaseSite):
     """Fetch and normalize Shenzhen Stock Exchange listing records."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     name = "szse"
     priority = 20
 
@@ -201,6 +234,7 @@ class SzseSiteClient(BaseSite):
         http_clients: list[HttpClient] | None = None,
         **client_options: Any,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
         client_options.setdefault("timeout", 30.0)
         client_options.setdefault(
             "base_headers",
@@ -212,11 +246,16 @@ class SzseSiteClient(BaseSite):
         super().__init__(config, http_clients, **client_options)
 
     def supports(self, task_type: str) -> bool:
+        """supports：执行对应的业务操作并返回处理结果。"""
         return task_type in {"symbol_list", "index_list", "fund_list"}
 
     def request_url(self, task: Any) -> str:
+        """request_url：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         url = task.params.get("url")
+        # 根据条件分支处理后续逻辑。
         if url is not None:
+            # 根据条件分支处理后续逻辑。
             if not isinstance(url, str) or not url:
                 raise ValueError("SZSE list task URL must be a non-empty string.")
             return url
@@ -225,19 +264,26 @@ class SzseSiteClient(BaseSite):
             "index_list": SZSE_INDEX_LIST_API_URL,
             "fund_list": SZSE_FUND_LIST_API_URL,
         }
+        # 捕获并处理本代码段可能出现的异常。
         try:
             return urls[task.task_type]
+        # 针对异常类型执行恢复、记录或清理操作。
         except KeyError as exc:
             raise ValueError(
                 f"Unsupported SZSE task type: {task.task_type!r}"
             ) from exc
 
     def fetch(self, task: Any) -> List[Dict]:
+        """fetch：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         url = self.request_url(task)
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "symbol_list":
             return self.fetch_stock_list(url)
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "index_list":
             return self.fetch_index_list(url)
+        # 根据条件分支处理后续逻辑。
         if task.task_type == "fund_list":
             return self.fetch_fund_list(url)
         raise ValueError(f"Unsupported SZSE task type: {task.task_type!r}")
@@ -252,9 +298,12 @@ class SzseSiteClient(BaseSite):
             Normalized A-share and B-share listing records with ``SZ`` as the
             exchange code.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         records = []
+        # 通过循环遍历或重复处理相关数据。
         for tab_key in _SZSE_STOCK_LIST_TABS:
             page_number = 1
+            # 通过循环遍历或重复处理相关数据。
             while True:
                 response = self._http_clients[0].get(
                     url,
@@ -269,6 +318,7 @@ class SzseSiteClient(BaseSite):
                     tab_key,
                 )
                 records.extend(page_records)
+                # 根据条件分支处理后续逻辑。
                 if page_number >= page_count:
                     break
                 page_number += 1
@@ -320,8 +370,10 @@ class SzseSiteClient(BaseSite):
         page_parameter: str,
     ) -> List[Dict]:
         """Fetch all report pages for one SZSE security list."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         records = []
         page_number = 1
+        # 通过循环遍历或重复处理相关数据。
         while True:
             response = self._http_clients[0].get(
                 url,
@@ -332,6 +384,7 @@ class SzseSiteClient(BaseSite):
             )
             page_records, page_count = parser(response.text)
             records.extend(page_records)
+            # 根据条件分支处理后续逻辑。
             if page_number >= page_count:
                 return records
             page_number += 1
@@ -346,11 +399,14 @@ class SzseSiteClient(BaseSite):
         Returns:
             The fetched and normalized records.
         """
+        # 初始化局部状态：准备本函数执行所需的变量。
         records = self.fetch_stock_list()
         # Publish short metadata about the fetch so event-driven systems can react
         try:
+            # 根据条件分支处理后续逻辑。
             if hasattr(engine, "publish"):
                 engine.publish(event_type, {"count": len(records), "exchange": "SZ"})
+        # 针对异常类型执行恢复、记录或清理操作。
         except Exception:
             # Do not fail fetch on event bus errors; caller can retry publishing
             pass

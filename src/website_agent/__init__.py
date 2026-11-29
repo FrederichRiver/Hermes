@@ -1,5 +1,6 @@
 """Public API for the Hermes WebsiteAgent."""
 
+# 导入模块运行所需的依赖与公共类型。
 from . import http_utils, website
 from .http_utils import (
     BSE_USER_AGENT,
@@ -54,6 +55,7 @@ from .website import (
     WebsiteAgent,
 )
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 __all__ = [
     "BaseSite",
     "BSE_USER_AGENT",

@@ -1,5 +1,6 @@
 """User-Agent identifiers used by Hermes HTTP clients."""
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 DEFAULT_USER_AGENT = "Hermes/1.0 (automated HTTP client)"
 DATA_AGENT_USER_AGENT = "Hermes-DataAgent/1.0 (automated data client)"
 SSE_USER_AGENT = "Hermes SiteSSE/1.0 (automated market-data client)"

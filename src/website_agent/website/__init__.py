@@ -1,5 +1,6 @@
 """WebsiteAgent package."""
 
+# 导入模块运行所需的依赖与公共类型。
 from .agent import BaseSite, CircuitState, FetchTask, WebsiteAgent
 from .eastmoney_site import (
     EASTMONEY_HK_STOCK_LIST_FILTER,
@@ -41,6 +42,7 @@ from .site_szse_module import (
     SzseSiteClient,
 )
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 __all__ = [
     "BaseSite",
     "BseSiteClient",

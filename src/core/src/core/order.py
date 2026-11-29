@@ -2,6 +2,7 @@
 Order - 订单模型定义
 ExecutionEngine处理的订单
 """
+# 导入模块运行所需的依赖与公共类型。
 from enum import Enum, auto
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Any
@@ -11,12 +12,14 @@ import uuid
 
 class OrderSide(Enum):
     """订单方向"""
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     BUY = auto()
     SELL = auto()
 
 
 class OrderStatus(Enum):
     """订单状态"""
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     PENDING = auto()       # 待提交
     SUBMITTED = auto()     # 已提交
     PARTIAL_FILLED = auto() # 部分成交
@@ -28,6 +31,7 @@ class OrderStatus(Enum):
 
 class OrderType(Enum):
     """订单类型"""
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     MARKET = auto()        # 市价单
     LIMIT = auto()         # 限价单
     STOP = auto()          # 止损单
@@ -64,6 +68,7 @@ class Order:
         
         metadata: 额外元数据
     """
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     order_id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
     signal_id: str = ""
     trader_account_id: str = ""
@@ -106,6 +111,7 @@ class Order:
     @property
     def total_cost(self) -> float:
         """订单总成本（含手续费和滑点）"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         fill_value = self.filled_qty * self.avg_fill_price
         return fill_value + self.commission + self.slippage
     
@@ -119,6 +125,7 @@ class Order:
             commission: 手续费
             slippage: 滑点
         """
+        # 根据条件分支处理后续逻辑。
         if qty <= 0 or qty > self.remaining_qty:
             raise ValueError(f"Invalid fill quantity: {qty}")
         
@@ -163,6 +170,7 @@ class Order:
     @classmethod
     def from_signal(cls, signal, trader_account_id: str = "") -> 'Order':
         """从Signal创建Order"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         side = OrderSide.BUY if signal.signal_type.name in ['BUY'] else OrderSide.SELL
         order_type = OrderType.MARKET if signal.order_type == 'market' else OrderType.LIMIT
         
@@ -178,4 +186,5 @@ class Order:
         )
     
     def __repr__(self) -> str:
+        """__repr__：执行对应的业务操作并返回处理结果。"""
         return f"Order({self.order_id}|{self.side.name}|{self.symbol}|{self.status.name}|{self.filled_qty}/{self.qty})"

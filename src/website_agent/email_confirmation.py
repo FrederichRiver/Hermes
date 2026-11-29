@@ -1,6 +1,7 @@
 #!/opt/application/venv/bin/python3
 """Email-based two-way confirmation workflow for manually executed trades."""
 
+# 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
 
 import argparse
@@ -30,11 +31,15 @@ from zoneinfo import ZoneInfo
 from basic_utils.logging import get_logger
 
 
+# 模块级状态初始化：集中声明配置、常量或缓存。
 logger = get_logger(__name__)
 
 
 def _required_environment_value(name: str) -> str:
+    """_required_environment_value：执行对应的业务操作并返回处理结果。"""
+    # 初始化局部状态：准备本函数执行所需的变量。
     value = os.environ.get(name)
+    # 根据条件分支处理后续逻辑。
     if not value:
         raise ValueError(f"Required environment variable {name} is not set.")
     return value
@@ -71,6 +76,7 @@ class ConfirmationError(ValueError):
 class TradePlanLeg:
     """One manually executable order in a trade plan."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     symbol: str
     name: str
     side: str
@@ -78,12 +84,17 @@ class TradePlanLeg:
     price: float
 
     def __post_init__(self) -> None:
+        """__post_init__：执行对应的业务操作并返回处理结果。"""
+        # 根据条件分支处理后续逻辑。
         if not re.fullmatch(r"\d{6}\.(?:SH|SZ|BJ)", self.symbol.upper()):
             raise ValueError(f"Invalid trade-plan symbol: {self.symbol!r}")
+        # 根据条件分支处理后续逻辑。
         if not self.name.strip():
             raise ValueError("Trade-plan leg name cannot be empty.")
+        # 根据条件分支处理后续逻辑。
         if self.side not in {"BUY", "SELL"}:
             raise ValueError(f"Unsupported trade-plan side: {self.side!r}")
+        # 根据条件分支处理后续逻辑。
         if self.quantity <= 0 or self.price <= 0:
             raise ValueError("Trade-plan quantity and price must be positive.")
 
@@ -113,6 +124,7 @@ class TradePlanLeg:
 class TradePlan:
     """A pending trade plan protected by a unique confirmation code."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     plan_id: str
     confirmation_code: str
     trace_id: str
@@ -126,6 +138,7 @@ class TradePlan:
 class ConfirmationRecord:
     """One parsed execution result from a reply email."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     symbol: str
     status: ConfirmationStatus
     quantity: float | None
@@ -137,6 +150,7 @@ class ConfirmationRecord:
 class InboundEmail:
     """The data required to validate and process a received reply."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     message_id: str
     sender: str
     subject: str
@@ -148,6 +162,7 @@ class InboundEmail:
 class ConfirmationOutcome:
     """The outcome of processing one inbound email."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     accepted: bool
     reason: str
     records: tuple[ConfirmationRecord, ...] = ()
@@ -157,6 +172,7 @@ class ConfirmationOutcome:
 class SmtpSettings:
     """SMTP connection settings for plan and reminder delivery."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     host: str
     port: int
     username: str
@@ -168,7 +184,9 @@ class SmtpSettings:
     @classmethod
     def from_env(cls) -> SmtpSettings:
         """Load SMTP settings from the process environment."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         use_starttls = os.environ.get("SMTP_USE_STARTTLS", "true").lower()
+        # 根据条件分支处理后续逻辑。
         if use_starttls not in {"true", "false"}:
             raise ValueError("SMTP_USE_STARTTLS must be 'true' or 'false'.")
         return cls(
@@ -186,6 +204,7 @@ class SmtpSettings:
 class ImapSettings:
     """IMAP SSL connection settings for reply collection."""
 
+    # 类级状态声明：定义该类型共享的字段、枚举或常量。
     host: str
     port: int
     username: str
@@ -208,11 +227,14 @@ class EmailConfirmationRepository:
     """Persist trade plans, executions, and parse failures in SQLite."""
 
     def __init__(self, database_path: str | Path) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         self._database_path = Path(database_path)
         self._initialize_database()
 
     def create_plan(self, plan: TradePlan) -> None:
         """Store a newly-created trade plan."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             connection.execute(
                 """
@@ -237,6 +259,7 @@ class EmailConfirmationRepository:
 
     def get_plan_by_code(self, confirmation_code: str) -> TradePlan | None:
         """Return a plan by confirmation code, if it exists."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM trade_plans WHERE confirmation_code = ?",
@@ -246,6 +269,7 @@ class EmailConfirmationRepository:
 
     def get_plan_by_id(self, plan_id: str) -> TradePlan | None:
         """Return a plan by its caller-provided identifier, if it exists."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM trade_plans WHERE plan_id = ?",
@@ -255,6 +279,7 @@ class EmailConfirmationRepository:
 
     def code_exists(self, confirmation_code: str) -> bool:
         """Return whether a confirmation code is already assigned."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT 1 FROM trade_plans WHERE confirmation_code = ?",
@@ -270,6 +295,7 @@ class EmailConfirmationRepository:
         processed_at: datetime,
     ) -> bool:
         """Atomically persist a first valid reply and its execution records."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             marker = connection.execute(
                 """
@@ -283,6 +309,7 @@ class EmailConfirmationRepository:
                     _serialize_datetime(processed_at),
                 ),
             )
+            # 根据条件分支处理后续逻辑。
             if marker.rowcount != 1:
                 return False
             cursor = connection.execute(
@@ -299,6 +326,7 @@ class EmailConfirmationRepository:
                     "PENDING",
                 ),
             )
+            # 根据条件分支处理后续逻辑。
             if cursor.rowcount != 1:
                 return False
             connection.executemany(
@@ -331,6 +359,7 @@ class EmailConfirmationRepository:
         recorded_at: datetime,
     ) -> None:
         """Persist an operator-entered confirmation without consuming reply code."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             connection.execute(
                 """
@@ -361,6 +390,7 @@ class EmailConfirmationRepository:
 
     def expire_due_plans(self, now: datetime) -> list[TradePlan]:
         """Mark pending, expired plans and return their prior representations."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -385,7 +415,9 @@ class EmailConfirmationRepository:
         reminder_window: timedelta,
     ) -> list[TradePlan]:
         """Return pending plans that expire in the requested reminder window."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         upper_bound = now + reminder_window
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             rows = connection.execute(
                 """
@@ -408,7 +440,9 @@ class EmailConfirmationRepository:
         recorded_at: datetime,
     ) -> bool:
         """Persist an unprocessable or suspicious inbound email once."""
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
+            # 根据条件分支处理后续逻辑。
             if confirmation_code is not None:
                 marker = connection.execute(
                     """
@@ -422,6 +456,7 @@ class EmailConfirmationRepository:
                         _serialize_datetime(recorded_at),
                     ),
                 )
+                # 根据条件分支处理后续逻辑。
                 if marker.rowcount != 1:
                     return False
             connection.execute(
@@ -446,6 +481,7 @@ class EmailConfirmationRepository:
     def _initialize_database(self) -> None:
         """Create the durable confirmation workflow tables."""
         self._database_path.parent.mkdir(parents=True, exist_ok=True)
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._connect() as connection:
             connection.executescript(
                 """
@@ -492,6 +528,7 @@ class EmailConfirmationRepository:
 
     def _connect(self) -> sqlite3.Connection:
         """Open a SQLite connection with mapping-style rows."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         connection = sqlite3.connect(self._database_path)
         connection.row_factory = sqlite3.Row
         return connection
@@ -505,17 +542,22 @@ class SmtpPlanSender:
         settings: SmtpSettings,
         smtp_factory: Callable[..., smtplib.SMTP] = smtplib.SMTP,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         self._settings = settings
         self._smtp_factory = smtp_factory
 
     def send_html(self, subject: str, body: str) -> None:
         """Send an HTML email to the configured confirmation recipient."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         message = MIMEText(body, "html", "utf-8")
         message["Subject"] = subject
         message["From"] = self._settings.sender
         message["To"] = self._settings.recipient
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._smtp_factory(self._settings.host, self._settings.port) as client:
             client.ehlo()
+            # 根据条件分支处理后续逻辑。
             if self._settings.use_starttls:
                 client.starttls(context=ssl.create_default_context())
                 client.ehlo()
@@ -537,11 +579,14 @@ class EmailConfirmationService:
         event_publisher: Callable[[str, Mapping[str, object]], None],
         mail_sender: SmtpPlanSender | None = None,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         normalized_senders = {
             sender.strip().lower()
             for sender in allowed_senders
             if sender.strip()
         }
+        # 根据条件分支处理后续逻辑。
         if not normalized_senders:
             raise ValueError("At least one allowed confirmation sender is required.")
         self._repository = repository
@@ -551,7 +596,9 @@ class EmailConfirmationService:
 
     def register_with_event_engine(self, event_engine: object) -> None:
         """Subscribe this service to ``trade.plan_ready`` on an event engine."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         register = getattr(event_engine, "register", None)
+        # 根据条件分支处理后续逻辑。
         if not callable(register):
             raise TypeError("event_engine must expose a callable register method.")
         register("trade.plan_ready", self.handle_trade_plan_ready)
@@ -574,12 +621,16 @@ class EmailConfirmationService:
             expires_at: Optional explicit expiry; defaults to 16 hours or next
                 day 10:00 UTC, whichever occurs first.
         """
+        # 根据条件分支处理后续逻辑。
         if not plan_id.strip():
             raise ValueError("plan_id cannot be empty.")
+        # 根据条件分支处理后续逻辑。
         if not legs:
             raise ValueError("A trade plan must contain at least one leg.")
+        # 初始化局部状态：准备本函数执行所需的变量。
         created_at = _as_utc(now or datetime.now(timezone.utc))
         plan_expiry = _as_utc(expires_at) if expires_at else _default_expiry(created_at)
+        # 根据条件分支处理后续逻辑。
         if plan_expiry <= created_at:
             raise ValueError("expires_at must be after plan creation.")
         confirmation_code = self._generate_confirmation_code()
@@ -604,8 +655,10 @@ class EmailConfirmationService:
         expires_at: datetime | None = None,
     ) -> TradePlan:
         """Create a plan and send its HTML confirmation email."""
+        # 根据条件分支处理后续逻辑。
         if self._mail_sender is None:
             raise RuntimeError("A mail sender is required to send trade plans.")
+        # 初始化局部状态：准备本函数执行所需的变量。
         plan = self.create_plan(plan_id, legs, trace_id, now, expires_at)
         subject, body = render_trade_plan_email(plan)
         self._mail_sender.send_html(subject, body)
@@ -613,8 +666,10 @@ class EmailConfirmationService:
 
     def handle_trade_plan_ready(self, event_data: Mapping[str, object]) -> TradePlan:
         """Create and send a plan from a ``trade.plan_ready`` event payload."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         plan_id = _required_string(event_data, "plan_id")
         raw_legs = event_data.get("legs")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(raw_legs, list):
             raise ValueError("trade.plan_ready requires a legs list.")
         legs = tuple(
@@ -622,9 +677,11 @@ class EmailConfirmationService:
             for leg in raw_legs
             if isinstance(leg, Mapping)
         )
+        # 根据条件分支处理后续逻辑。
         if len(legs) != len(raw_legs):
             raise ValueError("trade.plan_ready legs must be mappings.")
         trace_id = event_data.get("trace_id", "")
+        # 根据条件分支处理后续逻辑。
         if not isinstance(trace_id, str):
             raise ValueError("trade.plan_ready trace_id must be a string.")
         return self.create_and_send_plan(plan_id, legs, trace_id)
@@ -635,11 +692,13 @@ class EmailConfirmationService:
         now: datetime | None = None,
     ) -> ConfirmationOutcome:
         """Validate, parse, persist, and publish a single reply email."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         processed_at = _as_utc(now or datetime.now(timezone.utc))
         confirmation_code = _extract_confirmation_code(
             inbound_email.subject,
             inbound_email.body,
         )
+        # 根据条件分支处理后续逻辑。
         if confirmation_code is None:
             return self._reject_email(
                 inbound_email,
@@ -648,6 +707,7 @@ class EmailConfirmationService:
                 processed_at,
             )
         sender_address = parseaddr(inbound_email.sender)[1].lower()
+        # 根据条件分支处理后续逻辑。
         if sender_address not in self._allowed_senders:
             return self._reject_email(
                 inbound_email,
@@ -655,6 +715,7 @@ class EmailConfirmationService:
                 confirmation_code,
                 processed_at,
             )
+        # 根据条件分支处理后续逻辑。
         if not _is_reply(inbound_email):
             return self._reject_email(
                 inbound_email,
@@ -663,6 +724,7 @@ class EmailConfirmationService:
                 processed_at,
             )
         plan = self._repository.get_plan_by_code(confirmation_code)
+        # 根据条件分支处理后续逻辑。
         if plan is None:
             return self._reject_email(
                 inbound_email,
@@ -670,15 +732,19 @@ class EmailConfirmationService:
                 confirmation_code,
                 processed_at,
             )
+        # 根据条件分支处理后续逻辑。
         if plan.status != "PENDING":
             return ConfirmationOutcome(False, "Confirmation code was already processed.")
+        # 根据条件分支处理后续逻辑。
         if plan.expires_at <= processed_at:
             self._repository.expire_due_plans(processed_at)
             self._publish_plan_event("order.expired", plan)
             return ConfirmationOutcome(False, "Confirmation code has expired.")
 
+        # 捕获并处理本代码段可能出现的异常。
         try:
             records = parse_confirmation_reply(inbound_email.body, plan)
+        # 针对异常类型执行恢复、记录或清理操作。
         except ConfirmationError as exc:
             return self._reject_email(
                 inbound_email,
@@ -687,6 +753,7 @@ class EmailConfirmationService:
                 processed_at,
                 plan,
             )
+        # 根据条件分支处理后续逻辑。
         if not self._repository.apply_confirmation(
             plan,
             inbound_email.message_id,
@@ -699,6 +766,7 @@ class EmailConfirmationService:
             plan.plan_id,
             inbound_email.message_id,
         )
+        # 通过循环遍历或重复处理相关数据。
         for record in records:
             event_name = (
                 "order.cancelled"
@@ -717,6 +785,7 @@ class EmailConfirmationService:
                     "price_needs_review": record.price_needs_review,
                 },
             )
+            # 根据条件分支处理后续逻辑。
             if record.price_needs_review:
                 self._event_publisher(
                     "order.price_review_required",
@@ -731,9 +800,11 @@ class EmailConfirmationService:
 
     def expire_due_plans(self, now: datetime | None = None) -> int:
         """Expire overdue plans and publish an event for each one."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         expired_plans = self._repository.expire_due_plans(
             _as_utc(now or datetime.now(timezone.utc))
         )
+        # 通过循环遍历或重复处理相关数据。
         for plan in expired_plans:
             self._publish_plan_event("order.expired", plan)
         return len(expired_plans)
@@ -744,10 +815,13 @@ class EmailConfirmationService:
         reminder_window: timedelta = timedelta(hours=2),
     ) -> int:
         """Send reminders for plans close to expiration."""
+        # 根据条件分支处理后续逻辑。
         if self._mail_sender is None:
             raise RuntimeError("A mail sender is required to send reminders.")
+        # 初始化局部状态：准备本函数执行所需的变量。
         reminder_time = _as_utc(now or datetime.now(timezone.utc))
         plans = self._repository.plans_needing_reminder(reminder_time, reminder_window)
+        # 通过循环遍历或重复处理相关数据。
         for plan in plans:
             subject = f"[交易计划提醒] 确认码: {plan.confirmation_code}"
             body = (
@@ -767,11 +841,14 @@ class EmailConfirmationService:
         now: datetime | None = None,
     ) -> ConfirmationRecord:
         """Record an operator-entered filled execution for a plan leg."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         plan = self._repository.get_plan_by_id(plan_id)
+        # 根据条件分支处理后续逻辑。
         if plan is None:
             raise ValueError(f"Unknown trade plan: {plan_id}")
         normalized_symbol = _normalize_symbol(symbol, plan)
         leg = _find_leg(normalized_symbol, plan)
+        # 根据条件分支处理后续逻辑。
         if quantity <= 0 or quantity > leg.quantity or price <= 0:
             raise ValueError("Manual quantity and price must be within the plan.")
         record = ConfirmationRecord(
@@ -798,9 +875,12 @@ class EmailConfirmationService:
 
     def _generate_confirmation_code(self) -> str:
         """Generate a collision-free six-character confirmation code."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        # 通过循环遍历或重复处理相关数据。
         for _ in range(20):
             code = "".join(secrets.choice(alphabet) for _ in range(6))
+            # 根据条件分支处理后续逻辑。
             if not self._repository.code_exists(code):
                 return code
         raise RuntimeError("Unable to allocate a unique confirmation code.")
@@ -814,12 +894,14 @@ class EmailConfirmationService:
         plan: TradePlan | None = None,
     ) -> ConfirmationOutcome:
         """Store a rejected email and notify the event bus."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         was_recorded = self._repository.record_parse_failure(
             inbound_email,
             reason,
             confirmation_code,
             processed_at,
         )
+        # 根据条件分支处理后续逻辑。
         if not was_recorded:
             return ConfirmationOutcome(False, "Confirmation email was already processed.")
         logger.warning(
@@ -832,6 +914,7 @@ class EmailConfirmationService:
             "reason": reason,
             "confirmation_code": confirmation_code,
         }
+        # 根据条件分支处理后续逻辑。
         if plan is not None:
             payload["plan_id"] = plan.plan_id
             payload["trace_id"] = plan.trace_id
@@ -860,6 +943,8 @@ class ImapConfirmationPoller:
         imap_factory: Callable[..., imaplib.IMAP4_SSL] = imaplib.IMAP4_SSL,
         alert_publisher: Callable[[str, Mapping[str, object]], None] | None = None,
     ) -> None:
+        """__init__：执行对应的业务操作并返回处理结果。"""
+        # 初始化局部状态：准备本函数执行所需的变量。
         self._settings = settings
         self._service = service
         self._imap_factory = imap_factory
@@ -867,22 +952,29 @@ class ImapConfirmationPoller:
 
     def poll_once(self) -> int:
         """Process unread reply emails once and mark inspected messages seen."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         processed_count = 0
+        # 使用上下文管理器安全管理资源与生命周期。
         with self._imap_factory(self._settings.host, self._settings.port) as client:
             client.login(self._settings.username, self._settings.password)
             status, _ = client.select(self._settings.mailbox)
+            # 根据条件分支处理后续逻辑。
             if status != "OK":
                 raise ConnectionError(f"Could not select IMAP mailbox {self._settings.mailbox}.")
             status, data = client.search(None, "UNSEEN")
+            # 根据条件分支处理后续逻辑。
             if status != "OK":
                 raise ConnectionError("Could not search unread IMAP messages.")
             message_numbers = data[0].split() if data else []
+            # 通过循环遍历或重复处理相关数据。
             for message_number in message_numbers:
                 status, message_data = client.fetch(message_number, "(RFC822)")
+                # 根据条件分支处理后续逻辑。
                 if status != "OK" or not message_data:
                     raise ConnectionError(f"Could not fetch IMAP message {message_number!r}.")
                 raw_message = _extract_raw_message(message_data)
                 inbound_email = _to_inbound_email(raw_message)
+                # 根据条件分支处理后续逻辑。
                 if _is_reply(inbound_email) and "[交易计划]" in inbound_email.subject:
                     self._service.process_email(inbound_email)
                     processed_count += 1
@@ -895,18 +987,23 @@ class ImapConfirmationPoller:
         poll_interval_seconds: int = 300,
     ) -> None:
         """Poll IMAP until stopped, reconnecting with capped exponential backoff."""
+        # 初始化局部状态：准备本函数执行所需的变量。
         disconnected_since: datetime | None = None
         delay = 1
+        # 通过循环遍历或重复处理相关数据。
         while not stop_event.is_set():
+            # 捕获并处理本代码段可能出现的异常。
             try:
                 self.poll_once()
                 disconnected_since = None
                 delay = 1
                 stop_event.wait(poll_interval_seconds)
+            # 针对异常类型执行恢复、记录或清理操作。
             except (ConnectionError, imaplib.IMAP4.error, OSError) as exc:
                 now = datetime.now(timezone.utc)
                 disconnected_since = disconnected_since or now
                 logger.warning(f"IMAP confirmation polling failed: {exc}")
+                # 根据条件分支处理后续逻辑。
                 if (
                     self._alert_publisher is not None
                     and now - disconnected_since >= timedelta(minutes=30)
@@ -924,6 +1021,7 @@ class ImapConfirmationPoller:
 
 def render_trade_plan_email(plan: TradePlan) -> tuple[str, str]:
     """Render the required HTML plan email subject and reply template."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     date_text = plan.created_at.date().isoformat()
     subject = (
         f"[交易计划] {date_text} 共{len(plan.legs)}笔 | "
@@ -931,6 +1029,7 @@ def render_trade_plan_email(plan: TradePlan) -> tuple[str, str]:
     )
     leg_blocks = []
     reply_lines = [f"确认码: {plan.confirmation_code}"]
+    # 通过循环遍历或重复处理相关数据。
     for index, leg in enumerate(plan.legs, start=1):
         action = "买入" if leg.side == "BUY" else "卖出"
         leg_blocks.append(
@@ -966,15 +1065,19 @@ def parse_confirmation_reply(
     plan: TradePlan,
 ) -> tuple[ConfirmationRecord, ...]:
     """Parse strict reply rows first, then approved fuzzy reply patterns."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     records: list[ConfirmationRecord] = []
+    # 通过循环遍历或重复处理相关数据。
     for line in body.splitlines():
         text = line.strip()
         fill_match = _FILL_PATTERN.fullmatch(text)
+        # 根据条件分支处理后续逻辑。
         if fill_match is not None:
             symbol = _normalize_symbol(fill_match.group("symbol"), plan)
             quantity = float(fill_match.group("quantity"))
             price = float(fill_match.group("price"))
             leg = _find_leg(symbol, plan)
+            # 根据条件分支处理后续逻辑。
             if quantity > leg.quantity:
                 raise ConfirmationError(f"Filled quantity exceeds plan for {symbol}.")
             status: ConfirmationStatus = (
@@ -983,15 +1086,18 @@ def parse_confirmation_reply(
             records.append(ConfirmationRecord(symbol, status, quantity, price))
             continue
         cancel_match = _CANCEL_PATTERN.fullmatch(text)
+        # 根据条件分支处理后续逻辑。
         if cancel_match is not None:
             symbol = _normalize_symbol(cancel_match.group("symbol"), plan)
             records.append(ConfirmationRecord(symbol, "CANCELLED", None, None))
 
+    # 根据条件分支处理后续逻辑。
     if records:
         _ensure_unique_symbols(records)
         return tuple(records)
 
     normalized_body = body.strip()
+    # 根据条件分支处理后续逻辑。
     if "都买了" in normalized_body or "都卖了" in normalized_body:
         return tuple(
             ConfirmationRecord(
@@ -1002,21 +1108,26 @@ def parse_confirmation_reply(
             )
             for leg in plan.legs
         )
+    # 根据条件分支处理后续逻辑。
     if "没买" in normalized_body or "未执行" in normalized_body:
         return tuple(
             ConfirmationRecord(leg.symbol, "CANCELLED", None, None)
             for leg in plan.legs
         )
 
+    # 通过循环遍历或重复处理相关数据。
     for leg in plan.legs:
+        # 根据条件分支处理后续逻辑。
         if not _matches_leg_name(leg.name, normalized_body):
             continue
         match = _FUZZY_FILL_PATTERN.search(normalized_body)
+        # 根据条件分支处理后续逻辑。
         if match is None:
             continue
         quantity_text = match.group("quantity")
         price_text = match.group("price")
         quantity = float(quantity_text) if quantity_text else leg.quantity
+        # 根据条件分支处理后续逻辑。
         if quantity <= 0 or quantity > leg.quantity:
             raise ConfirmationError(f"Filled quantity exceeds plan for {leg.symbol}.")
         price = float(price_text) if price_text else leg.price
@@ -1034,6 +1145,7 @@ def parse_confirmation_reply(
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Run the ``quantcli confirm`` manual confirmation command."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     parser = argparse.ArgumentParser(prog="quantcli")
     subparsers = parser.add_subparsers(dest="command", required=True)
     confirm_parser = subparsers.add_parser("confirm")
@@ -1043,6 +1155,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     confirm_parser.add_argument("--price", required=True, type=float)
     confirm_parser.add_argument("--qty", required=True, type=float)
     args = parser.parse_args(arguments)
+    # 根据条件分支处理后续逻辑。
     if args.command != "confirm":
         return 1
     repository = EmailConfirmationRepository(args.database)
@@ -1066,7 +1179,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 def _required_string(value: Mapping[str, object], key: str) -> str:
     """Read a non-empty string from a mapping."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     result = value.get(key)
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result, str) or not result.strip():
         raise ValueError(f"{key} must be a non-empty string.")
     return result
@@ -1074,7 +1189,9 @@ def _required_string(value: Mapping[str, object], key: str) -> str:
 
 def _required_positive_number(value: Mapping[str, object], key: str) -> float:
     """Read a positive numeric value from a mapping."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     result = value.get(key)
+    # 根据条件分支处理后续逻辑。
     if not isinstance(result, int | float) or result <= 0:
         raise ValueError(f"{key} must be a positive number.")
     return float(result)
@@ -1087,6 +1204,7 @@ def _serialize_datetime(value: datetime) -> str:
 
 def _as_utc(value: datetime) -> datetime:
     """Normalize a datetime to UTC and require explicit intent for naive values."""
+    # 根据条件分支处理后续逻辑。
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
@@ -1094,6 +1212,7 @@ def _as_utc(value: datetime) -> datetime:
 
 def _default_expiry(created_at: datetime) -> datetime:
     """Set expiry to the earlier of 16 hours or next day 10:00 China time."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     china_time = created_at.astimezone(ZoneInfo("Asia/Shanghai"))
     next_day_ten = (china_time + timedelta(days=1)).replace(
         hour=10,
@@ -1109,7 +1228,9 @@ def _default_expiry(created_at: datetime) -> datetime:
 
 def _row_to_plan(row: sqlite3.Row) -> TradePlan:
     """Construct a trade plan object from one database row."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     raw_legs = json.loads(row["legs_json"])
+    # 根据条件分支处理后续逻辑。
     if not isinstance(raw_legs, list):
         raise ValueError("Stored trade plan legs are invalid.")
     return TradePlan(
@@ -1129,8 +1250,10 @@ def _row_to_plan(row: sqlite3.Row) -> TradePlan:
 
 def _extract_confirmation_code(subject: str, body: str) -> str | None:
     """Extract a six-character confirmation code from body or subject."""
+    # 通过循环遍历或重复处理相关数据。
     for value in (body, subject):
         match = _CONFIRMATION_CODE_PATTERN.search(value)
+        # 根据条件分支处理后续逻辑。
         if match is not None:
             return match.group(1).upper()
     return None
@@ -1146,11 +1269,15 @@ def _is_reply(inbound_email: InboundEmail) -> bool:
 
 def _normalize_symbol(value: str, plan: TradePlan) -> str:
     """Resolve a reply symbol against exactly one plan leg."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     candidate = value.upper()
+    # 根据条件分支处理后续逻辑。
     if re.fullmatch(r"\d{6}", candidate):
         matches = [leg.symbol for leg in plan.legs if leg.symbol.startswith(candidate)]
+        # 根据条件分支处理后续逻辑。
         if len(matches) == 1:
             return matches[0]
+    # 根据条件分支处理后续逻辑。
     if any(leg.symbol == candidate for leg in plan.legs):
         return candidate
     raise ConfirmationError(f"Symbol is not in trade plan: {value}")
@@ -1158,7 +1285,9 @@ def _normalize_symbol(value: str, plan: TradePlan) -> str:
 
 def _find_leg(symbol: str, plan: TradePlan) -> TradePlanLeg:
     """Return the planned leg for a normalized symbol."""
+    # 通过循环遍历或重复处理相关数据。
     for leg in plan.legs:
+        # 根据条件分支处理后续逻辑。
         if leg.symbol == symbol:
             return leg
     raise ConfirmationError(f"Symbol is not in trade plan: {symbol}")
@@ -1166,24 +1295,31 @@ def _find_leg(symbol: str, plan: TradePlan) -> TradePlanLeg:
 
 def _matches_leg_name(name: str, body: str) -> bool:
     """Match a plan name by full name or an unambiguous two-character suffix."""
+    # 根据条件分支处理后续逻辑。
     if name in body:
         return True
+    # 初始化局部状态：准备本函数执行所需的变量。
     short_name = name[-2:]
     return len(short_name) == 2 and short_name in body
 
 
 def _ensure_unique_symbols(records: Sequence[ConfirmationRecord]) -> None:
     """Reject replies that provide multiple conflicting results for one symbol."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     symbols = [record.symbol for record in records]
+    # 根据条件分支处理后续逻辑。
     if len(symbols) != len(set(symbols)):
         raise ConfirmationError("Reply contains duplicate symbol confirmations.")
 
 
 def _extract_raw_message(message_data: object) -> bytes:
     """Extract RFC822 bytes from an IMAP fetch response."""
+    # 根据条件分支处理后续逻辑。
     if not isinstance(message_data, list):
         raise ConnectionError("Unexpected IMAP fetch response.")
+    # 通过循环遍历或重复处理相关数据。
     for item in message_data:
+        # 根据条件分支处理后续逻辑。
         if isinstance(item, tuple) and len(item) > 1 and isinstance(item[1], bytes):
             return item[1]
     raise ConnectionError("IMAP fetch response does not contain an email message.")
@@ -1191,6 +1327,7 @@ def _extract_raw_message(message_data: object) -> bytes:
 
 def _to_inbound_email(raw_message: bytes) -> InboundEmail:
     """Decode an RFC822 message into the confirmation processing model."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     message = email.message_from_bytes(raw_message)
     return InboundEmail(
         message_id=message.get("Message-ID", "").strip() or _message_fallback_id(raw_message),
@@ -1203,8 +1340,11 @@ def _to_inbound_email(raw_message: bytes) -> InboundEmail:
 
 def _decode_header_value(value: str) -> str:
     """Decode an RFC2047 email header into text."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     parts = []
+    # 通过循环遍历或重复处理相关数据。
     for content, encoding in decode_header(value):
+        # 根据条件分支处理后续逻辑。
         if isinstance(content, bytes):
             parts.append(content.decode(encoding or "utf-8", errors="replace"))
         else:
@@ -1214,6 +1354,7 @@ def _decode_header_value(value: str) -> str:
 
 def _extract_email_body(message: Message) -> str:
     """Extract the preferred plain-text body from a multipart email."""
+    # 根据条件分支处理后续逻辑。
     if message.is_multipart():
         plain_parts = [
             _decode_message_part(part)
@@ -1221,6 +1362,7 @@ def _extract_email_body(message: Message) -> str:
             if part.get_content_type() == "text/plain"
             and not part.get_filename()
         ]
+        # 根据条件分支处理后续逻辑。
         if plain_parts:
             return "\n".join(plain_parts)
     return _decode_message_part(message)
@@ -1228,7 +1370,9 @@ def _extract_email_body(message: Message) -> str:
 
 def _decode_message_part(message: Message) -> str:
     """Decode one email message part using its declared charset."""
+    # 初始化局部状态：准备本函数执行所需的变量。
     payload = message.get_payload(decode=True)
+    # 根据条件分支处理后续逻辑。
     if not isinstance(payload, bytes):
         return ""
     return payload.decode(message.get_content_charset() or "utf-8", errors="replace")
@@ -1239,5 +1383,6 @@ def _message_fallback_id(raw_message: bytes) -> str:
     return f"missing-message-id:{sha256(raw_message).hexdigest()}"
 
 
+# 根据条件分支处理后续逻辑。
 if __name__ == "__main__":
     raise SystemExit(main())
