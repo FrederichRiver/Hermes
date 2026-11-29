@@ -118,15 +118,13 @@ def main() -> int:
         event_bus.ping()
 
         event_engine = EventEngine(bus=event_bus)
-        event_engine.start()
-        startup_event = event_engine.emit(
+        startup_event = event_engine.publish(
             "hermes.system.startup",
             {"pid": os.getpid()},
             source="event_service",
         )
-        stream_entry_id = event_engine.xadd(_STARTUP_STREAM, startup_event.to_envelope())
         logger.info(
-            f"Event engine started; startup event stored with ID {stream_entry_id}."
+            f"Event engine started; startup event {startup_event.event_id} published."
         )
         shutdown_requested.wait()
         logger.info("Event engine shutdown requested.")
@@ -139,9 +137,6 @@ def main() -> int:
         # 通过循环遍历或重复处理相关数据。
         for signum, previous_handler in previous_handlers.items():
             signal.signal(signum, previous_handler)
-        # 根据条件分支处理后续逻辑。
-        if event_engine is not None:
-            event_engine.stop()
         # 根据条件分支处理后续逻辑。
         if event_bus is not None:
             event_bus.close()

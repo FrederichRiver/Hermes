@@ -498,11 +498,7 @@ class DataAgent:
             event.event_type,
             event.event_data,
             source=event.source,
-            metadata=(
-                {"trace_id": event.trace_id}
-                if event.trace_id is not None
-                else None
-            ),
+            trace_id=event.trace_id,
         )
 
     def _poll_task_registry(self) -> None:

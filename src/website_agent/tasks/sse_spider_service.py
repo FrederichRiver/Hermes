@@ -10,8 +10,7 @@ Configuration via environment variables:
 - REDIS_STREAM_NAME (default market:listings:sse)
 
 The service registers SiteSSE with WebsiteAgent, fetches the SSE list in
-response to a task, then publishes the completed result to Redis Pub/Sub and a
-durable stream.
+response to a task, then publishes the completed result to a durable Stream.
 """
 # 导入模块运行所需的依赖与公共类型。
 from __future__ import annotations
@@ -60,20 +59,10 @@ def publish_records_to_redis(records, redis_client_url: str, stream_name: str) -
         event_bus.ping()
         # 通过循环遍历或重复处理相关数据。
         for ev in records_to_events(records):
-            # Publish pubsub notification
             try:
-                event_bus.publish(ev)
-            # 针对异常类型执行恢复、记录或清理操作。
+                event_bus.publish_stream(ev)
             except Exception:
-                logger.exception(f"Failed to publish pubsub for event {ev.event_id}")
-            # Append to stream for durable consumers
-            try:
-                event_bus.xadd(stream_name, ev.to_envelope())
-            # 针对异常类型执行恢复、记录或清理操作。
-            except Exception:
-                logger.exception(
-                    f"Failed to xadd event {ev.event_id} to stream {stream_name}"
-                )
+                logger.exception(f"Failed to publish event {ev.event_id}")
             count += 1
     finally:
         event_bus.close()
@@ -93,11 +82,7 @@ def run_once_and_publish() -> int:
     def publish_event(event: EventMeta) -> None:
         """publish_event：执行对应的业务操作并返回处理结果。"""
         nonlocal published_rows
-        event_bus.publish(event)
-        event_bus.xadd(
-            REDIS_STREAM,
-            event.to_envelope(),
-        )
+        event_bus.publish_stream(event)
         # 根据条件分支处理后续逻辑。
         if event.event_type == "data.task.finished":
             published_rows = int(event.event_data.get("rows_count", 0))

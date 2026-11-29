@@ -403,9 +403,7 @@ class SzseSiteClient(BaseSite):
         records = self.fetch_stock_list()
         # Publish short metadata about the fetch so event-driven systems can react
         try:
-            # 根据条件分支处理后续逻辑。
-            if hasattr(engine, "publish"):
-                engine.publish(event_type, {"count": len(records), "exchange": "SZ"})
+            engine.publish(event_type, {"count": len(records), "exchange": "SZ"})
         # 针对异常类型执行恢复、记录或清理操作。
         except Exception:
             # Do not fail fetch on event bus errors; caller can retry publishing
